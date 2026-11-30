@@ -11,8 +11,8 @@ android {
     applicationId = "com.fitpulse.ai"
     minSdk = 24
     targetSdk = 36
-    versionCode = 13
-    versionName = "2.5.0"
+    versionCode = 14
+    versionName = "2.6.0"
   }
 
   buildTypes {
@@ -96,4 +96,7 @@ dependencies {
 
   // Media3 ExoPlayer (Workout Music Player)
   implementation(libs.androidx.media3.exoplayer)
+
+  // WorkManager for 24/7 background date-wise step sync
+  implementation("androidx.work:work-runtime-ktx:2.10.0")
 }

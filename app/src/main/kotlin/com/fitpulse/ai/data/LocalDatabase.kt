@@ -170,6 +170,19 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
         return getString("steps_$dateKey")?.toIntOrNull() ?: 0
     }
 
+    fun upsertDailyStepRecord(record: DailyStepRecord) {
+        val existing = loadDailyStepHistory().filterNot { it.dateKey == record.dateKey }
+        val updated = (listOf(record) + existing)
+            .sortedByDescending { it.dateKey }
+            .take(60)
+        putString("daily_step_history", json.encodeToString(updated))
+    }
+
+    fun loadDailyStepHistory(): List<DailyStepRecord> {
+        val raw = getString("daily_step_history") ?: return emptyList()
+        return runCatching { json.decodeFromString<List<DailyStepRecord>>(raw) }.getOrDefault(emptyList())
+    }
+
     fun saveHeartRateLogs(logs: List<HeartRateLogEntry>) {
         putString("heart_rate_logs", json.encodeToString(logs.take(100)))
     }

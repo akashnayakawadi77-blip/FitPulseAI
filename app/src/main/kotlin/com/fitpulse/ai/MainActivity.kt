@@ -27,6 +27,8 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            StepCounterManager.scheduleBackgroundSync(applicationContext)
+            StepCounterManager.triggerImmediateSync(applicationContext)
             stepCounterManager?.start()
         }
     }
@@ -43,9 +45,15 @@ class MainActivity : ComponentActivity() {
                 this,
                 Manifest.permission.ACTIVITY_RECOGNITION
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted && stepCounterManager?.isSensorAvailable == true) {
+            if (granted) {
+                StepCounterManager.scheduleBackgroundSync(applicationContext)
+                StepCounterManager.triggerImmediateSync(applicationContext)
+            } else if (stepCounterManager?.isSensorAvailable == true) {
                 activityRecognitionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
             }
+        } else {
+            StepCounterManager.scheduleBackgroundSync(applicationContext)
+            StepCounterManager.triggerImmediateSync(applicationContext)
         }
 
         enableEdgeToEdge()
@@ -63,9 +71,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
-        ) {
+        repository.refreshStepsFromDb()
+        if (StepCounterManager.hasActivityPermission(this)) {
+            StepCounterManager.scheduleBackgroundSync(applicationContext)
             stepCounterManager?.start()
         }
     }

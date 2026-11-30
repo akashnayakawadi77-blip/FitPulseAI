@@ -59,6 +59,7 @@ fun ProgressScreen(
     val transformationPhotos by repository.transformationPhotos.collectAsState()
     val heartRateLogs by repository.heartRateLogs.collectAsState()
     val dailyTargets by repository.dailyTargets.collectAsState()
+    val dailyStepHistory by repository.dailyStepHistory.collectAsState()
 
     var showLogWeightDialog by remember { mutableStateOf(false) }
     var exportSuccessMessage by remember { mutableStateOf<String?>(null) }
@@ -348,6 +349,40 @@ fun ProgressScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
+                        }
+                    }
+                }
+            }
+
+            if (dailyStepHistory.isNotEmpty()) {
+                item {
+                    Text("Date-Wise Step History", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+                items(dailyStepHistory.take(14), key = { "step_${it.dateKey}" }) { dayLog ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = GymDarkSurface),
+                        border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(GymDarkBorder))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(dayLog.dateKey, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text(
+                                    text = "${String.format("%.2f", dayLog.distanceKm)} km • ${dayLog.caloriesBurned} kcal",
+                                    color = Color.Gray,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Badge(containerColor = ElectricViolet.copy(alpha = 0.16f), contentColor = ElectricViolet) {
+                                Text("${dayLog.steps} steps", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

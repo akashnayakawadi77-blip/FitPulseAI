@@ -65,6 +65,9 @@ class FitnessRepository(private val context: Context? = null) {
     private val _heartRateLogs = MutableStateFlow<List<HeartRateLogEntry>>(emptyList())
     val heartRateLogs: StateFlow<List<HeartRateLogEntry>> = _heartRateLogs.asStateFlow()
 
+    private val _dailyStepHistory = MutableStateFlow<List<DailyStepRecord>>(emptyList())
+    val dailyStepHistory: StateFlow<List<DailyStepRecord>> = _dailyStepHistory.asStateFlow()
+
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
 
@@ -134,6 +137,7 @@ class FitnessRepository(private val context: Context? = null) {
         _reminderSettings.value = db?.loadReminderSettings() ?: ReminderSettings()
         _transformationPhotos.value = db?.loadTransformationPhotos() ?: TransformationPhotos()
         _heartRateLogs.value = db?.loadHeartRateLogs().orEmpty()
+        _dailyStepHistory.value = db?.loadDailyStepHistory().orEmpty()
 
         // Handle daily rollover for water & steps
         val lastDate = db?.loadLastActiveDate()
@@ -475,6 +479,7 @@ class FitnessRepository(private val context: Context? = null) {
         _dailySteps.value = updated
         db?.saveDailySteps(today, updated)
         recalculateMetrics()
+        persistTodayStepHistory(today, updated)
     }
 
     fun updateDeviceSteps(steps: Int) {
@@ -483,7 +488,28 @@ class FitnessRepository(private val context: Context? = null) {
             _dailySteps.value = steps
             db?.saveDailySteps(today, steps)
             recalculateMetrics()
+            persistTodayStepHistory(today, steps)
         }
+    }
+
+    fun refreshStepsFromDb() {
+        val today = LocalDatabase.todayDateKey()
+        _dailySteps.value = db?.loadDailySteps(today) ?: _dailySteps.value
+        _dailyStepHistory.value = db?.loadDailyStepHistory().orEmpty()
+        recalculateMetrics()
+    }
+
+    private fun persistTodayStepHistory(dateKey: String, steps: Int) {
+        val targets = _dailyTargets.value
+        db?.upsertDailyStepRecord(
+            DailyStepRecord(
+                dateKey = dateKey,
+                steps = steps,
+                caloriesBurned = targets.stepCaloriesBurned,
+                distanceKm = targets.stepDistanceKm
+            )
+        )
+        _dailyStepHistory.value = db?.loadDailyStepHistory().orEmpty()
     }
 
     fun logCurrentWeight(weight: Float) {
@@ -604,6 +630,7 @@ class FitnessRepository(private val context: Context? = null) {
         _loggedFoods.value = emptyList()
         _dailySteps.value = 0
         _heartRateLogs.value = emptyList()
+        _dailyStepHistory.value = emptyList()
         loadOrInitialize()
     }
 

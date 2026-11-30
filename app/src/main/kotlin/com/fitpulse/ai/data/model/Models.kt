@@ -40,6 +40,14 @@ data class UserProfile(
 )
 
 @Serializable
+data class DailyStepRecord(
+    val dateKey: String,
+    val steps: Int,
+    val caloriesBurned: Int = 0,
+    val distanceKm: Float = 0f
+)
+
+@Serializable
 data class TransformationPhotos(
     val beforePhotoPath: String = "",
     val beforeDate: String = "",
