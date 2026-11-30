@@ -57,6 +57,8 @@ fun ProgressScreen(
     val workoutSessions by repository.workoutSessions.collectAsState()
     val userProfile by repository.userProfile.collectAsState()
     val transformationPhotos by repository.transformationPhotos.collectAsState()
+    val heartRateLogs by repository.heartRateLogs.collectAsState()
+    val dailyTargets by repository.dailyTargets.collectAsState()
 
     var showLogWeightDialog by remember { mutableStateOf(false) }
     var exportSuccessMessage by remember { mutableStateOf<String?>(null) }
@@ -298,6 +300,119 @@ fun ProgressScreen(
                             }
                             Badge(containerColor = ElectricCyan.copy(alpha = 0.15f), contentColor = ElectricCyan) {
                                 Text("${session.totalVolumeKg.toInt()} kg vol", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 4B: Daily Steps & Heart Rate Cardio History
+            item {
+                Text("Cardio, Steps & Heart Rate", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    accentGlow = FireOrange,
+                    borderColor = FireOrange.copy(alpha = 0.25f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Today's Steps", color = Color.Gray, fontSize = 11.sp)
+                            Text(
+                                text = "${dailyTargets.loggedSteps} steps",
+                                color = ElectricViolet,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Distance", color = Color.Gray, fontSize = 11.sp)
+                            Text(
+                                text = "${String.format("%.2f", dailyTargets.stepDistanceKm)} km",
+                                color = ElectricCyan,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Step Burn", color = Color.Gray, fontSize = 11.sp)
+                            Text(
+                                text = "${dailyTargets.stepCaloriesBurned} kcal",
+                                color = EnergeticAmber,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (heartRateLogs.isEmpty()) {
+                item {
+                    Text(
+                        text = "No heart rate sessions logged yet. Open Walk / Jog & Heart Rate on Home to record your BPM.",
+                        color = Color.Gray,
+                        fontSize = 12.sp
+                    )
+                }
+            } else {
+                items(heartRateLogs.take(6), key = { it.id }) { hr ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = GymDarkSurface),
+                        border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(GymDarkBorder))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Favorite,
+                                    contentDescription = null,
+                                    tint = FireOrange,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "${hr.bpm} BPM • ${hr.activityType.displayName}",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                    Text(
+                                        text = "${hr.dateDisplay} • ${hr.stepsDuringSession} steps • ${hr.caloriesBurned} kcal",
+                                        color = Color.Gray,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Badge(containerColor = FireOrange.copy(alpha = 0.16f), contentColor = FireOrange) {
+                                    Text(hr.zoneLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                                IconButton(onClick = { repository.deleteHeartRateLog(hr.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete",
+                                        tint = Color.Gray,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }

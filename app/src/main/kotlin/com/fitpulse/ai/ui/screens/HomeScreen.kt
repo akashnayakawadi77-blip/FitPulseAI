@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.fitpulse.ai.data.FitnessRepository
 import com.fitpulse.ai.data.ImageStorageHelper
 import com.fitpulse.ai.ui.components.AnimatedCircularScoreRing
+import com.fitpulse.ai.ui.components.CardioHeartRateDialog
 import com.fitpulse.ai.ui.components.GlassCard
 import com.fitpulse.ai.ui.components.GradientPrimaryButton
 import com.fitpulse.ai.ui.theme.*
@@ -44,7 +45,9 @@ fun HomeScreen(
     val dailyTargets by repository.dailyTargets.collectAsState()
     val workoutDays by repository.workoutDays.collectAsState()
     val selectedDayIndex by repository.selectedDayIndex.collectAsState()
+    val heartRateLogs by repository.heartRateLogs.collectAsState()
     val currentDay = workoutDays.getOrNull(selectedDayIndex)
+    var showCardioDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -338,15 +341,84 @@ fun HomeScreen(
                         )
                         TargetCard(
                             icon = Icons.AutoMirrored.Filled.DirectionsWalk,
-                            label = "Steps (+500)",
+                            label = "Steps (${dailyTargets.stepCaloriesBurned} kcal)",
                             current = "${dailyTargets.loggedSteps}",
-                            target = "/ ${dailyTargets.targetSteps} goal",
+                            target = "/ ${dailyTargets.targetSteps} • ${String.format("%.1f", dailyTargets.stepDistanceKm)} km",
                             color = ElectricViolet,
                             progress = dailyTargets.loggedSteps.toFloat() / dailyTargets.targetSteps.coerceAtLeast(1).toFloat(),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { repository.addSteps(500) }
                         )
+                    }
+                }
+            }
+
+            // Walk / Jog & Heart Rate Launcher Card
+            item {
+                val latestHr = heartRateLogs.firstOrNull()
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showCardioDialog = true },
+                    accentGlow = FireOrange,
+                    borderColor = FireOrange.copy(alpha = 0.30f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(FireOrange.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Favorite,
+                                    contentDescription = "Heart Rate",
+                                    tint = FireOrange,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Walk / Jog & Heart Rate",
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = if (latestHr != null) {
+                                        "Last: ${latestHr.bpm} BPM (${latestHr.zoneLabel}) • ${latestHr.activityType.displayName}"
+                                    } else {
+                                        "Tap to track Walk/Jog steps & measure BPM"
+                                    },
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(FireOrange.copy(alpha = 0.18f))
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = "Measure",
+                                color = FireOrange,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
             }
@@ -397,6 +469,13 @@ fun HomeScreen(
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+
+        if (showCardioDialog) {
+            CardioHeartRateDialog(
+                repository = repository,
+                onDismiss = { showCardioDialog = false }
+            )
         }
     }
 }

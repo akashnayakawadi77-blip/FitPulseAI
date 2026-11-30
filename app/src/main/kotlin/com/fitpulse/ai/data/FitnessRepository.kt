@@ -62,6 +62,9 @@ class FitnessRepository(private val context: Context? = null) {
     private val _transformationPhotos = MutableStateFlow(TransformationPhotos())
     val transformationPhotos: StateFlow<TransformationPhotos> = _transformationPhotos.asStateFlow()
 
+    private val _heartRateLogs = MutableStateFlow<List<HeartRateLogEntry>>(emptyList())
+    val heartRateLogs: StateFlow<List<HeartRateLogEntry>> = _heartRateLogs.asStateFlow()
+
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
 
@@ -130,6 +133,7 @@ class FitnessRepository(private val context: Context? = null) {
         _loggedFoods.value = db?.loadLoggedFoodsForDate(today).orEmpty()
         _reminderSettings.value = db?.loadReminderSettings() ?: ReminderSettings()
         _transformationPhotos.value = db?.loadTransformationPhotos() ?: TransformationPhotos()
+        _heartRateLogs.value = db?.loadHeartRateLogs().orEmpty()
 
         // Handle daily rollover for water & steps
         val lastDate = db?.loadLastActiveDate()
@@ -168,6 +172,10 @@ class FitnessRepository(private val context: Context? = null) {
         val targetWaterLiters = (plan?.waterTargetMl ?: 3000) / 1000f
         val steps = _dailySteps.value
         val stepTarget = 10000
+        val profile = _userProfile.value
+        val strideMeters = ((profile.heightCm * 0.415f) / 100f).coerceIn(0.55f, 0.95f)
+        val stepDistanceKm = (steps * strideMeters) / 1000f
+        val stepCaloriesBurned = (stepDistanceKm * profile.weightKg * 0.72f).roundToInt()
 
         _dailyTargets.value = DailyTargets(
             targetCalories = plan?.dailyCalories ?: 2200,
@@ -177,7 +185,9 @@ class FitnessRepository(private val context: Context? = null) {
             targetWaterLiters = targetWaterLiters,
             loggedWaterLiters = waterLiters,
             targetSteps = stepTarget,
-            loggedSteps = steps
+            loggedSteps = steps,
+            stepCaloriesBurned = stepCaloriesBurned,
+            stepDistanceKm = stepDistanceKm
         )
 
         val recoveries = _muscleRecoveries.value.values
@@ -405,6 +415,60 @@ class FitnessRepository(private val context: Context? = null) {
         recalculateMetrics()
     }
 
+    fun calculateHeartRateZone(bpm: Int, age: Int = _userProfile.value.age): String {
+        val maxHr = (220 - age.coerceIn(15, 90)).coerceAtLeast(130)
+        val ratio = bpm.toFloat() / maxHr.toFloat()
+        return when {
+            ratio < 0.50f -> "Resting"
+            ratio < 0.60f -> "Warm-Up"
+            ratio < 0.70f -> "Fat Burn"
+            ratio < 0.85f -> "Cardio"
+            else -> "Peak"
+        }
+    }
+
+    fun estimateCardioCalories(activityType: CardioActivityType, durationSeconds: Int, steps: Int = 0): Int {
+        val weightKg = _userProfile.value.weightKg.coerceIn(35f, 200f)
+        val hours = durationSeconds.coerceAtLeast(0) / 3600f
+        val timeCalories = (activityType.metValue * weightKg * hours).roundToInt()
+        if (timeCalories > 0) return timeCalories
+        return (steps * 0.04f * (weightKg / 70f)).roundToInt()
+    }
+
+    fun logHeartRate(
+        bpm: Int,
+        activityType: CardioActivityType,
+        stepsDuringSession: Int = 0,
+        durationSeconds: Int = 0
+    ) {
+        val clampedBpm = bpm.coerceIn(40, 220)
+        val zone = calculateHeartRateZone(clampedBpm)
+        val calories = estimateCardioCalories(activityType, durationSeconds, stepsDuringSession)
+        val now = System.currentTimeMillis()
+        val dateDisplay = SimpleDateFormat("MMM dd, hh:mm a", Locale.getDefault()).format(Date(now))
+        val entry = HeartRateLogEntry(
+            id = "hr_${now}_${UUID.randomUUID().toString().take(6)}",
+            bpm = clampedBpm,
+            activityType = activityType,
+            zoneLabel = zone,
+            stepsDuringSession = stepsDuringSession.coerceAtLeast(0),
+            caloriesBurned = calories,
+            durationSeconds = durationSeconds.coerceAtLeast(0),
+            timestamp = now,
+            dateDisplay = dateDisplay
+        )
+        _heartRateLogs.update { listOf(entry) + it }
+        db?.saveHeartRateLogs(_heartRateLogs.value)
+        if (stepsDuringSession > 0) {
+            addSteps(stepsDuringSession)
+        }
+    }
+
+    fun deleteHeartRateLog(id: String) {
+        _heartRateLogs.update { list -> list.filterNot { it.id == id } }
+        db?.saveHeartRateLogs(_heartRateLogs.value)
+    }
+
     fun addSteps(delta: Int) {
         val today = LocalDatabase.todayDateKey()
         val updated = (_dailySteps.value + delta).coerceAtLeast(0)
@@ -539,6 +603,7 @@ class FitnessRepository(private val context: Context? = null) {
         _workoutSessions.value = emptyList()
         _loggedFoods.value = emptyList()
         _dailySteps.value = 0
+        _heartRateLogs.value = emptyList()
         loadOrInitialize()
     }
 

@@ -170,6 +170,15 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
         return getString("steps_$dateKey")?.toIntOrNull() ?: 0
     }
 
+    fun saveHeartRateLogs(logs: List<HeartRateLogEntry>) {
+        putString("heart_rate_logs", json.encodeToString(logs.take(100)))
+    }
+
+    fun loadHeartRateLogs(): List<HeartRateLogEntry> {
+        val raw = getString("heart_rate_logs") ?: return emptyList()
+        return runCatching { json.decodeFromString<List<HeartRateLogEntry>>(raw) }.getOrDefault(emptyList())
+    }
+
     fun saveLastActiveDate(dateKey: String) {
         putString("last_active_date", dateKey)
     }

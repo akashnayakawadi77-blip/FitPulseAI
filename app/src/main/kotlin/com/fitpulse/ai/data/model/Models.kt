@@ -173,7 +173,29 @@ data class DailyTargets(
     val targetWaterLiters: Float = 2.5f,
     val loggedWaterLiters: Float = 1.8f,
     val targetSteps: Int = 10000,
-    val loggedSteps: Int = 6200
+    val loggedSteps: Int = 6200,
+    val stepCaloriesBurned: Int = 0,
+    val stepDistanceKm: Float = 0f
+)
+
+@Serializable
+enum class CardioActivityType(val displayName: String, val metValue: Float) {
+    WALKING("Walking", 3.5f),
+    JOGGING("Jogging", 7.0f),
+    RESTING("Resting", 1.2f)
+}
+
+@Serializable
+data class HeartRateLogEntry(
+    val id: String,
+    val bpm: Int,
+    val activityType: CardioActivityType = CardioActivityType.WALKING,
+    val zoneLabel: String = "Fat Burn",
+    val stepsDuringSession: Int = 0,
+    val caloriesBurned: Int = 0,
+    val durationSeconds: Int = 0,
+    val timestamp: Long = System.currentTimeMillis(),
+    val dateDisplay: String = ""
 )
 
 @Serializable
