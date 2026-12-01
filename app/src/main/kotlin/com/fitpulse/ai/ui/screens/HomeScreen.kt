@@ -289,7 +289,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Daily Metrics", fontSize = 17.sp, fontWeight = FontWeight.Black, color = TextPrimary)
-                    Text("Tap Water / Steps to add", fontSize = 11.sp, color = TextSecondary)
+                    Text("Steps auto-tracked • Tap Water to add", fontSize = 11.sp, color = TextSecondary)
                 }
             }
 
@@ -348,7 +348,7 @@ fun HomeScreen(
                             progress = dailyTargets.loggedSteps.toFloat() / dailyTargets.targetSteps.coerceAtLeast(1).toFloat(),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { repository.addSteps(500) }
+                                .clickable { showCardioDialog = true }
                         )
                     }
                 }

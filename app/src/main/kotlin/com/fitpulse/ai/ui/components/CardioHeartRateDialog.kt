@@ -19,7 +19,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -61,18 +60,20 @@ fun CardioHeartRateDialog(
     val lifecycleOwner = LocalLifecycleOwner.current
     val monitor = remember { HeartRateMonitor(context) }
     val ppgAnalyzer = remember { CameraPpgAnalyzer() }
+    val dailyTargets by repository.dailyTargets.collectAsState()
 
-    var selectedActivity by remember { mutableStateOf(CardioActivityType.WALKING) }
-    var isSessionRunning by remember { mutableStateOf(false) }
+    var selectedActivity by remember { mutableStateOf(CardioActivityType.RESTING) }
+    var manualOverride by remember { mutableStateOf(false) }
     var elapsedSeconds by remember { mutableStateOf(0) }
     var sessionSteps by remember { mutableStateOf(0) }
+    val recentStepTimestamps = remember { mutableStateListOf<Long>() }
 
-    var currentBpm by remember { mutableStateOf(if (selectedActivity == CardioActivityType.JOGGING) 132 else 98) }
-    var manualBpmInput by remember { mutableStateOf(currentBpm.toString()) }
+    var currentBpm by remember { mutableStateOf(78) }
+    var manualBpmInput by remember { mutableStateOf("78") }
     var hrSourceLabel by remember {
         mutableStateOf(
-            if (monitor.hasHardwareHeartRateSensor()) "Hardware Sensor Ready"
-            else "Camera PPG / Manual"
+            if (monitor.hasHardwareHeartRateSensor()) "Auto Hardware HR Sensor Active"
+            else "Auto Step Detection • Camera PPG / Manual HR"
         )
     }
 
@@ -100,12 +101,12 @@ fun CardioHeartRateDialog(
             monitor.startHardwareHeartRate { bpm ->
                 currentBpm = bpm
                 manualBpmInput = bpm.toString()
-                hrSourceLabel = "Live Hardware Sensor"
+                hrSourceLabel = "Live Hardware HR Sensor"
             }
         }
     }
 
-    // Hardware HR & step detector lifecycle
+    // Automatically start hardware HR + live step detector as soon as dialog opens
     DisposableEffect(Unit) {
         if (monitor.hasHardwareHeartRateSensor()) {
             val hasBodySensor = ContextCompat.checkSelfPermission(
@@ -116,33 +117,45 @@ fun CardioHeartRateDialog(
                 monitor.startHardwareHeartRate { bpm ->
                     currentBpm = bpm
                     manualBpmInput = bpm.toString()
-                    hrSourceLabel = "Live Hardware Sensor"
+                    hrSourceLabel = "Live Hardware HR Sensor"
                 }
             } else {
                 bodySensorLauncher.launch(Manifest.permission.BODY_SENSORS)
             }
         }
+
+        monitor.startSessionStepDetector {
+            sessionSteps += 1
+            val now = System.currentTimeMillis()
+            recentStepTimestamps.add(now)
+            recentStepTimestamps.removeAll { now - it > 10_000L }
+
+            if (!manualOverride) {
+                // Classify Resting / Walking / Jogging automatically from 10-second step cadence
+                val stepsIn10s = recentStepTimestamps.size
+                selectedActivity = when {
+                    stepsIn10s >= 22 -> CardioActivityType.JOGGING // >= ~132 steps/min
+                    stepsIn10s >= 4 -> CardioActivityType.WALKING
+                    else -> CardioActivityType.RESTING
+                }
+            }
+        }
+
         onDispose {
             monitor.release()
         }
     }
 
-    // Session timer & step detector
-    LaunchedEffect(isSessionRunning, selectedActivity) {
-        if (isSessionRunning) {
-            monitor.startSessionStepDetector {
-                sessionSteps += 1
+    // Automatic session timer + idle cadence decay (returns to Resting when user stops moving)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000L)
+            elapsedSeconds += 1
+            val now = System.currentTimeMillis()
+            recentStepTimestamps.removeAll { now - it > 10_000L }
+            if (!manualOverride && recentStepTimestamps.isEmpty()) {
+                selectedActivity = CardioActivityType.RESTING
             }
-            while (isSessionRunning) {
-                delay(1000L)
-                elapsedSeconds += 1
-                // If device has no step detector sensor, estimate cadence lightly so indoor testing works
-                if (!monitor.hasStepDetectorSensor() && selectedActivity != CardioActivityType.RESTING) {
-                    sessionSteps += if (selectedActivity == CardioActivityType.JOGGING) 2 else 1
-                }
-            }
-        } else {
-            monitor.stopSessionStepDetector()
         }
     }
 
@@ -179,7 +192,6 @@ fun CardioHeartRateDialog(
         "Warm-Up" -> ElectricCyan
         else -> ElectricViolet
     }
-    val estimatedCalories = repository.estimateCardioCalories(selectedActivity, elapsedSeconds, sessionSteps)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -215,7 +227,7 @@ fun CardioHeartRateDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Walk / Jog & Heart Rate",
+                                text = "Auto Activity & Heart Rate",
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp
@@ -232,7 +244,7 @@ fun CardioHeartRateDialog(
                     }
                 }
 
-                // Activity Selector
+                // Auto-Detected Activity Mode Indicator (tap to override if desired)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -254,7 +266,10 @@ fun CardioHeartRateDialog(
                                     if (selected) NeonGreen else GymDarkBorder,
                                     RoundedCornerShape(14.dp)
                                 )
-                                .clickable { selectedActivity = activity }
+                                .clickable {
+                                    selectedActivity = activity
+                                    manualOverride = true
+                                }
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -277,72 +292,60 @@ fun CardioHeartRateDialog(
                     }
                 }
 
-                // Live Session Metrics Card
+                // Automatic Today's Steps & Calories Card (No Start Button Needed)
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (manualOverride) "ACTIVITY: ${selectedActivity.displayName.uppercase()}"
+                                else "AUTO-DETECTED: ${selectedActivity.displayName.uppercase()}",
+                                color = NeonGreen,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "24/7 Sensor Active",
+                                color = ElectricCyan,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("DURATION", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("TODAY'S STEPS", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = formatDuration(elapsedSeconds),
-                                    color = TextPrimary,
+                                    text = "${dailyTargets.loggedSteps}",
+                                    color = ElectricViolet,
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("STEPS", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("DISTANCE", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = "$sessionSteps",
-                                    color = ElectricViolet,
-                                    fontSize = 24.sp,
+                                    text = "${String.format("%.2f", dailyTargets.stepDistanceKm)} km",
+                                    color = ElectricCyan,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("BURNED", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = "$estimatedCalories kcal",
+                                    text = "${dailyTargets.stepCaloriesBurned} kcal",
                                     color = EnergeticAmber,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { isSessionRunning = !isSessionRunning },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isSessionRunning) FireOrange else NeonGreen,
-                                    contentColor = Color.Black
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isSessionRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isSessionRunning) "Pause" else if (elapsedSeconds > 0) "Resume" else "Start ${selectedActivity.displayName}",
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { sessionSteps += 100 },
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("+100 Steps", color = ElectricCyan, fontSize = 12.sp)
                             }
                         }
                     }
@@ -513,11 +516,10 @@ fun CardioHeartRateDialog(
                     }
                 }
 
-                // Save Button
+                // Save Heart Rate Button
                 GradientPrimaryButton(
-                    text = "Save Session & Heart Rate",
+                    text = "Save Heart Rate Log",
                     onClick = {
-                        isSessionRunning = false
                         isScanningCamera = false
                         repository.logHeartRate(
                             bpm = currentBpm,
@@ -532,10 +534,4 @@ fun CardioHeartRateDialog(
             }
         }
     }
-}
-
-private fun formatDuration(totalSeconds: Int): String {
-    val mins = totalSeconds / 60
-    val secs = totalSeconds % 60
-    return "%02d:%02d".format(mins, secs)
 }
