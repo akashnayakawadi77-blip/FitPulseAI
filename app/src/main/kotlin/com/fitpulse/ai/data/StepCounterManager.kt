@@ -1,6 +1,7 @@
 package com.fitpulse.ai.data
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,7 +10,12 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
+import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -28,19 +34,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Manages 24/7 date-wise step detection using:
- * 1. `Sensor.TYPE_STEP_COUNTER` for 24/7 hardware step counting (even when closed, via WorkManager).
- * 2. `Sensor.TYPE_STEP_DETECTOR` for instant step-by-step live UI updates while the app is open
- *    (many OEMs batch TYPE_STEP_COUNTER for 10-60s, so STEP_DETECTOR gives immediate feedback).
- * 3. `Sensor.TYPE_ACCELEROMETER` lightweight peak fallback if a device lacks both step sensors.
+ * Manages 24/7 date-wise step detection with automatic speed-based Start/Stop:
+ * - Auto-STOPS counting when moving faster than 6.0 km/h (running/cycling/driving in a vehicle).
+ * - Auto-STARTS counting again when speed drops to <= 6.0 km/h.
+ * - Uses `Sensor.TYPE_STEP_COUNTER` (24/7 background), `Sensor.TYPE_STEP_DETECTOR` (instant live),
+ *   and `Sensor.TYPE_ACCELEROMETER` (fallback).
  */
 class StepCounterManager(
     context: Context,
-    private val onStepsChanged: (Int) -> Unit
+    private val onStepsChanged: (Int) -> Unit,
+    private val onSpeedStateChanged: (paused: Boolean, speedKmh: Float) -> Unit = { _, _ -> }
 ) : SensorEventListener {
 
     private val appContext = context.applicationContext
     private val sensorManager = appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    private val locationManager = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
     private val stepCounterSensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
     private val stepDetectorSensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
     private val accelSensor: Sensor? =
@@ -52,9 +60,25 @@ class StepCounterManager(
     private var lastAccelMagnitude = 9.81f
     private var isAboveThreshold = false
 
+    private val speedListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            if (!location.hasSpeed()) return
+            if (location.hasAccuracy() && location.accuracy > 45f) return
+            val speedKmh = (location.speed * 3.6f).coerceAtLeast(0f)
+            val paused = updateSpeedGate(appContext, speedKmh)
+            onSpeedStateChanged(paused, speedKmh)
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+        override fun onProviderEnabled(provider: String) = Unit
+        override fun onProviderDisabled(provider: String) = Unit
+    }
+
     val isSensorAvailable: Boolean
         get() = stepCounterSensor != null || stepDetectorSensor != null || accelSensor != null
 
+    @SuppressLint("MissingPermission")
     fun start() {
         val sm = sensorManager ?: return
         stop()
@@ -70,10 +94,41 @@ class StepCounterManager(
                 sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
         }
+
+        if (hasLocationPermission(appContext)) {
+            runCatching {
+                if (locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) {
+                    locationManager.requestLocationUpdates(
+                        LocationManager.GPS_PROVIDER,
+                        3_000L,
+                        3f,
+                        speedListener,
+                        Looper.getMainLooper()
+                    )
+                }
+                if (locationManager?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true) {
+                    locationManager.requestLocationUpdates(
+                        LocationManager.NETWORK_PROVIDER,
+                        5_000L,
+                        10f,
+                        speedListener,
+                        Looper.getMainLooper()
+                    )
+                }
+            }
+        }
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        onSpeedStateChanged(
+            prefs.getBoolean(KEY_SPEED_PAUSED, false),
+            prefs.getFloat(KEY_LAST_SPEED_KMH, 0f)
+        )
     }
 
     fun stop() {
         sensorManager?.unregisterListener(this)
+        runCatching {
+            locationManager?.removeUpdates(speedListener)
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -111,12 +166,17 @@ class StepCounterManager(
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     companion object {
+        const val MAX_WALKING_SPEED_KMH = 6.0f
         private const val PREFS_NAME = "fitpulse_steps"
         private const val KEY_LAST_SENSOR_TOTAL = "last_sensor_total"
         private const val KEY_LAST_SENSOR_DATE = "last_sensor_date"
         private const val KEY_PENDING_DETECTOR_STEPS = "pending_detector_steps"
+        private const val KEY_SPEED_PAUSED = "speed_paused"
+        private const val KEY_LAST_SPEED_KMH = "last_speed_kmh"
         private const val PERIODIC_WORK_NAME = "fitpulse_step_sync_periodic"
         private const val IMMEDIATE_WORK_NAME = "fitpulse_step_sync_now"
+
+        fun shouldPauseForSpeed(speedKmh: Float): Boolean = speedKmh > MAX_WALKING_SPEED_KMH
 
         fun hasActivityPermission(context: Context): Boolean {
             return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
@@ -126,12 +186,41 @@ class StepCounterManager(
                 ) == PackageManager.PERMISSION_GRANTED
         }
 
+        fun hasLocationPermission(context: Context): Boolean {
+            return ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+        }
+
         fun hasAnyStepSensor(context: Context): Boolean {
             val sm = context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
                 ?: return false
             return sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null ||
                 sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null ||
                 sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+        }
+
+        @Synchronized
+        fun updateSpeedGate(context: Context, speedKmh: Float): Boolean {
+            val paused = shouldPauseForSpeed(speedKmh)
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SPEED_PAUSED, paused)
+                .putFloat(KEY_LAST_SPEED_KMH, speedKmh)
+                .apply()
+            return paused
+        }
+
+        fun isSpeedPaused(context: Context): Boolean {
+            return context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SPEED_PAUSED, false)
         }
 
         fun scheduleBackgroundSync(context: Context) {
@@ -160,7 +249,8 @@ class StepCounterManager(
          * If `lastTotal < 0`, returns 0 (initial calibration).
          * If `currentTotal < lastTotal`, device rebooted since last reading, so returns `currentTotal`.
          */
-        fun computeHardwareStepDelta(lastTotal: Int, currentTotal: Int): Int {
+        fun computeHardwareStepDelta(lastTotal: Int, currentTotal: Int, isPaused: Boolean = false): Int {
+            if (isPaused) return 0
             return when {
                 lastTotal < 0 -> 0
                 currentTotal < lastTotal -> currentTotal.coerceAtLeast(0)
@@ -172,9 +262,22 @@ class StepCounterManager(
          * Reads the current hardware step counter once (for background WorkManager sync)
          * and updates today's date-wise step log in SQLite.
          */
+        @SuppressLint("MissingPermission")
         suspend fun syncOnceFromHardware(context: Context): Int? {
             val appContext = context.applicationContext
             if (!hasActivityPermission(appContext)) return null
+
+            // Refresh speed gate from recent last-known GPS fix if available
+            if (hasLocationPermission(appContext)) {
+                val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                val lastLoc = runCatching { lm?.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
+                if (lastLoc != null && lastLoc.hasSpeed() &&
+                    (System.currentTimeMillis() - lastLoc.time) <= 120_000L
+                ) {
+                    updateSpeedGate(appContext, (lastLoc.speed * 3.6f).coerceAtLeast(0f))
+                }
+            }
+
             val sensorManager = appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
                 ?: return null
             val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return null
@@ -212,8 +315,7 @@ class StepCounterManager(
 
         /**
          * Records a single real-time step from `TYPE_STEP_DETECTOR` (or accelerometer fallback).
-         * If `countAgainstCounter` is true, tracks pending detector steps so the next
-         * `TYPE_STEP_COUNTER` batch does not double-count them.
+         * Automatically ignores steps when moving > 6.0 km/h or driving.
          */
         @Synchronized
         fun recordInstantStep(context: Context, countAgainstCounter: Boolean): Int {
@@ -221,6 +323,10 @@ class StepCounterManager(
             val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val db = LocalDatabase(appContext)
             val today = LocalDatabase.todayDateKey()
+
+            if (prefs.getBoolean(KEY_SPEED_PAUSED, false)) {
+                return db.loadDailySteps(today)
+            }
 
             val updatedToday = (db.loadDailySteps(today) + 1).coerceAtLeast(0)
             val pending = if (countAgainstCounter) {
@@ -240,8 +346,8 @@ class StepCounterManager(
 
         /**
          * Reboot-safe, date-wise step delta calculator.
-         * Reconciles any instant `TYPE_STEP_DETECTOR` steps already counted in foreground
-         * so steps are never double-counted.
+         * When `isSpeedPaused` is true (> 6.0 km/h or driving), advances `KEY_LAST_SENSOR_TOTAL`
+         * while discarding the delta so vehicle/fast-moving steps are never dumped later.
          */
         @Synchronized
         fun recordHardwareReading(context: Context, totalSinceBoot: Int): Int {
@@ -252,9 +358,10 @@ class StepCounterManager(
 
             val lastTotal = prefs.getInt(KEY_LAST_SENSOR_TOTAL, -1)
             val pendingDetector = prefs.getInt(KEY_PENDING_DETECTOR_STEPS, 0)
+            val speedPaused = prefs.getBoolean(KEY_SPEED_PAUSED, false)
 
-            val rawDelta = computeHardwareStepDelta(lastTotal, totalSinceBoot)
-            val netDelta = (rawDelta - pendingDetector).coerceAtLeast(0)
+            val rawDelta = computeHardwareStepDelta(lastTotal, totalSinceBoot, isPaused = speedPaused)
+            val netDelta = if (speedPaused) 0 else (rawDelta - pendingDetector).coerceAtLeast(0)
 
             val existingToday = db.loadDailySteps(today)
             val updatedToday = (existingToday + netDelta).coerceAtLeast(0)

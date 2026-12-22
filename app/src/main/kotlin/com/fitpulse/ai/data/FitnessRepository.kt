@@ -71,6 +71,12 @@ class FitnessRepository(private val context: Context? = null) {
     private val _stepTrackingEnabled = MutableStateFlow(true)
     val stepTrackingEnabled: StateFlow<Boolean> = _stepTrackingEnabled.asStateFlow()
 
+    private val _stepAutoPaused = MutableStateFlow(false)
+    val stepAutoPaused: StateFlow<Boolean> = _stepAutoPaused.asStateFlow()
+
+    private val _currentSpeedKmh = MutableStateFlow(0f)
+    val currentSpeedKmh: StateFlow<Float> = _currentSpeedKmh.asStateFlow()
+
     private var lastStepsDateKey: String = LocalDatabase.todayDateKey()
 
     private val _isGenerating = MutableStateFlow(false)
@@ -489,6 +495,11 @@ class FitnessRepository(private val context: Context? = null) {
 
     fun updateStepTrackingStatus(enabled: Boolean) {
         _stepTrackingEnabled.value = enabled
+    }
+
+    fun updateSpeedAutoPause(paused: Boolean, speedKmh: Float) {
+        _stepAutoPaused.value = paused
+        _currentSpeedKmh.value = speedKmh
     }
 
     fun updateDeviceSteps(steps: Int) {

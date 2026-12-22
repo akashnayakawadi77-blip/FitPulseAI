@@ -21,6 +21,15 @@ class StepCounterLogicTest {
     }
 
     @Test
+    fun `shouldPauseForSpeed stops counting above 6 kmh and resumes at or below 6 kmh`() {
+        assertEquals(false, StepCounterManager.shouldPauseForSpeed(4.5f))
+        assertEquals(false, StepCounterManager.shouldPauseForSpeed(6.0f))
+        assertEquals(true, StepCounterManager.shouldPauseForSpeed(6.1f))
+        assertEquals(true, StepCounterManager.shouldPauseForSpeed(45.0f))
+        assertEquals(0, StepCounterManager.computeHardwareStepDelta(lastTotal = 1000, currentTotal = 1250, isPaused = true))
+    }
+
+    @Test
     fun `repository calculates step calories and distance from daily steps`() {
         val repo = FitnessRepository(context = null)
         repo.addSteps(1000)

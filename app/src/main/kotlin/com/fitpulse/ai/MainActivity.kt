@@ -45,14 +45,23 @@ class MainActivity : ComponentActivity() {
         if (notifGranted) {
             ReminderScheduler.applySettings(applicationContext, repository.reminderSettings.value)
         }
+        if (StepCounterManager.hasLocationPermission(this) && activityGranted) {
+            stepCounterManager?.start()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = FitnessRepository(applicationContext)
-        stepCounterManager = StepCounterManager(applicationContext) { steps ->
-            repository.updateDeviceSteps(steps)
-        }
+        stepCounterManager = StepCounterManager(
+            context = applicationContext,
+            onStepsChanged = { steps ->
+                repository.updateDeviceSteps(steps)
+            },
+            onSpeedStateChanged = { paused, speedKmh ->
+                repository.updateSpeedAutoPause(paused, speedKmh)
+            }
+        )
 
         val hasActivityPermission = StepCounterManager.hasActivityPermission(this)
         repository.updateStepTrackingStatus(hasActivityPermission)
@@ -65,6 +74,9 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             missingPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (!StepCounterManager.hasLocationPermission(this)) {
+            missingPermissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
         }
 
         if (hasActivityPermission) {

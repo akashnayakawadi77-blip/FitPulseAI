@@ -47,6 +47,8 @@ fun HomeScreen(
     val selectedDayIndex by repository.selectedDayIndex.collectAsState()
     val heartRateLogs by repository.heartRateLogs.collectAsState()
     val stepTrackingEnabled by repository.stepTrackingEnabled.collectAsState()
+    val stepAutoPaused by repository.stepAutoPaused.collectAsState()
+    val currentSpeedKmh by repository.currentSpeedKmh.collectAsState()
     val currentDay = workoutDays.getOrNull(selectedDayIndex)
     var showCardioDialog by remember { mutableStateOf(false) }
 
@@ -353,14 +355,22 @@ fun HomeScreen(
                         )
                         TargetCard(
                             icon = Icons.AutoMirrored.Filled.DirectionsWalk,
-                            label = if (stepTrackingEnabled) "Steps (${dailyTargets.stepCaloriesBurned} kcal)" else "Enable Step Tracking",
-                            current = "${dailyTargets.loggedSteps}",
-                            target = if (stepTrackingEnabled) {
-                                "/ ${dailyTargets.targetSteps} • ${String.format("%.1f", dailyTargets.stepDistanceKm)} km"
-                            } else {
-                                "Tap to allow Physical Activity"
+                            label = when {
+                                !stepTrackingEnabled -> "Enable Step Tracking"
+                                stepAutoPaused -> "Paused (>6 km/h)"
+                                else -> "Steps (${dailyTargets.stepCaloriesBurned} kcal)"
                             },
-                            color = if (stepTrackingEnabled) ElectricViolet else EnergeticAmber,
+                            current = "${dailyTargets.loggedSteps}",
+                            target = when {
+                                !stepTrackingEnabled -> "Tap to allow Physical Activity"
+                                stepAutoPaused -> "Driving/Fast (${String.format("%.1f", currentSpeedKmh)} km/h)"
+                                else -> "/ ${dailyTargets.targetSteps} • ${String.format("%.1f", dailyTargets.stepDistanceKm)} km"
+                            },
+                            color = when {
+                                !stepTrackingEnabled -> EnergeticAmber
+                                stepAutoPaused -> FireOrange
+                                else -> ElectricViolet
+                            },
                             progress = dailyTargets.loggedSteps.toFloat() / dailyTargets.targetSteps.coerceAtLeast(1).toFloat(),
                             modifier = Modifier
                                 .weight(1f)
