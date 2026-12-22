@@ -148,6 +148,10 @@ class FitnessRepository(private val context: Context? = null) {
         _reminderSettings.value = db?.loadReminderSettings() ?: ReminderSettings()
         _transformationPhotos.value = db?.loadTransformationPhotos() ?: TransformationPhotos()
         _heartRateLogs.value = db?.loadHeartRateLogs().orEmpty()
+        if (db != null && !db.hasFlag("step_reset_v281_done")) {
+            context?.let { StepCounterManager.resetAllStepData(it) } ?: db.clearAllStepData()
+            db.setFlag("step_reset_v281_done")
+        }
         _dailyStepHistory.value = db?.loadDailyStepHistory().orEmpty()
 
         // Handle daily rollover for water & steps
@@ -526,6 +530,14 @@ class FitnessRepository(private val context: Context? = null) {
             else -> _dailySteps.value
         }
         _dailyStepHistory.value = db?.loadDailyStepHistory().orEmpty()
+        recalculateMetrics()
+    }
+
+    fun resetStepsFromToday() {
+        context?.let { StepCounterManager.resetAllStepData(it) } ?: db?.clearAllStepData()
+        lastStepsDateKey = LocalDatabase.todayDateKey()
+        _dailySteps.value = 0
+        _dailyStepHistory.value = emptyList()
         recalculateMetrics()
     }
 

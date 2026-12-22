@@ -223,6 +223,16 @@ class StepCounterManager(
                 .getBoolean(KEY_SPEED_PAUSED, false)
         }
 
+        @Synchronized
+        fun resetAllStepData(context: Context) {
+            val appContext = context.applicationContext
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .apply()
+            LocalDatabase(appContext).clearAllStepData()
+        }
+
         fun scheduleBackgroundSync(context: Context) {
             val appContext = context.applicationContext
             val periodicRequest = PeriodicWorkRequestBuilder<StepSyncWorker>(15, TimeUnit.MINUTES)

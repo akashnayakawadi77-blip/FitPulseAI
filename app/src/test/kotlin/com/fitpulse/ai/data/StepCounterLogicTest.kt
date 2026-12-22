@@ -37,5 +37,9 @@ class StepCounterLogicTest {
         assertEquals(1000, targets.loggedSteps)
         assert(targets.stepDistanceKm > 0f)
         assert(targets.stepCaloriesBurned > 0)
+
+        repo.resetStepsFromToday()
+        assertEquals(0, repo.dailyTargets.value.loggedSteps)
+        assertEquals(0, repo.dailyTargets.value.stepCaloriesBurned)
     }
 }

@@ -183,6 +183,21 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
         return runCatching { json.decodeFromString<List<DailyStepRecord>>(raw) }.getOrDefault(emptyList())
     }
 
+    fun clearAllStepData() {
+        writableDatabase.delete(
+            TABLE_KV,
+            "$COL_KEY LIKE ? OR $COL_KEY = ?",
+            arrayOf("steps_%", "daily_step_history")
+        )
+        saveDailySteps(todayDateKey(), 0)
+    }
+
+    fun hasFlag(key: String): Boolean = getString(key) == "1"
+
+    fun setFlag(key: String) {
+        putString(key, "1")
+    }
+
     fun saveHeartRateLogs(logs: List<HeartRateLogEntry>) {
         putString("heart_rate_logs", json.encodeToString(logs.take(100)))
     }

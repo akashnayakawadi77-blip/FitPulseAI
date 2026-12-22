@@ -442,6 +442,16 @@ fun ProfileScreen(
                         Text("Account & Data", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
 
                         OutlinedButton(
+                            onClick = { repository.resetStepsFromToday() },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.RestartAlt, contentDescription = null, tint = EnergeticAmber, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Reset Steps & History (Start from 0)", color = Color.White, fontSize = 12.sp)
+                        }
+
+                        OutlinedButton(
                             onClick = {
                                 val jsonBackup = repository.exportFullBackupJson()
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
