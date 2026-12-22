@@ -153,7 +153,7 @@ fun HomeScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "READINESS SCORE",
+                                    text = "DAILY FITNESS SCORE",
                                     color = TextSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -177,17 +177,22 @@ fun HomeScreen(
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "${dailyScore.status} • ${dailyScore.readiness}",
+                                    text = dailyScore.status,
                                     color = NeonGreen,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Recovery, workouts, water & meals",
+                                    color = TextSecondary,
+                                    fontSize = 10.sp
                                 )
                             }
 
                             AnimatedCircularScoreRing(
                                 progress = dailyScore.score / 100f,
                                 scoreText = "${dailyScore.score}%",
-                                subText = "READY",
+                                subText = "SCORE",
                                 size = 96.dp,
                                 strokeWidth = 10.dp
                             )
@@ -214,7 +219,7 @@ fun HomeScreen(
                 ) {
                     QuickActionTile(Icons.Default.FitnessCenter, "Train", NeonGreen, onStartWorkout, Modifier.weight(1f))
                     QuickActionTile(Icons.Default.Restaurant, "Fuel", EnergeticAmber, onOpenNutrition, Modifier.weight(1f))
-                    QuickActionTile(Icons.Default.AutoAwesome, "Coach", ElectricCyan, onConsultCoach, Modifier.weight(1f))
+                    QuickActionTile(Icons.Default.Favorite, "Heart Rate", FireOrange, { showCardioDialog = true }, Modifier.weight(1f))
                     QuickActionTile(Icons.Default.Person, "Profile", ElectricViolet, onOpenProfile, Modifier.weight(1f))
                 }
             }
