@@ -87,7 +87,11 @@ class AiCoachService {
                     ${if (liveFactsContext.isNotBlank()) "\nVerified Worldwide Nutrition Data:\n$liveFactsContext" else ""}
                     User question: "$question"
                     
-                    Answer directly as a professional dietitian & coach: give exact numbers/macros when asked about foods, explain the clinical reasoning, and give practical portion & timing advice.
+                    Respond like a real-life practicing Registered Dietitian (RD):
+                    1. Direct Answer & Verified Macros/Numbers
+                    2. Clinical Reasoning (how it fits his 6-day gym split, 1,750 kcal / 124g protein schedule, and 3-4L water)
+                    3. Gloria's Practical Suggestions (2-3 actionable food swaps, portions, and exact meal timing)
+                    4. One short follow-up check-in question.
                 """.trimIndent()
 
                 val responseJson = callGeminiApi(profile.geminiApiKey, prompt)
@@ -700,12 +704,34 @@ class AiCoachService {
 
             val ref = localFoodMatch ?: worldwideMatches.first()
             val verdict = when {
-                ref.proteinPer100g >= 15.0 -> "✅ **Dietitian Verdict:** High-protein food—great for muscle repair after your 6-day gym sessions."
-                (ref.sugarPer100g ?: 0.0) >= 15.0 -> "⚠️ **Dietitian Verdict:** High in simple sugars—keep portions controlled and pair with protein/fiber."
-                (ref.fiberPer100g ?: 0.0) >= 5.0 -> "✅ **Dietitian Verdict:** Rich in dietary fiber—supports digestion, steady energy, and satiety."
-                else -> "ℹ️ **Dietitian Verdict:** Moderate-energy food—fit the portion into your daily **1,750 kcal / 124g protein** budget."
+                ref.proteinPer100g >= 15.0 -> "✅ **Dietitian Assessment:** High-protein food—great for muscle repair after your 6-day gym sessions."
+                (ref.sugarPer100g ?: 0.0) >= 15.0 -> "⚠️ **Dietitian Assessment:** High in simple sugars—keep portions controlled and pair with protein/fiber."
+                (ref.fiberPer100g ?: 0.0) >= 5.0 -> "✅ **Dietitian Assessment:** Rich in dietary fiber—supports digestion, steady energy, and satiety."
+                else -> "ℹ️ **Dietitian Assessment:** Moderate-energy food—fit the portion into your daily **1,750 kcal / 124g protein** budget."
             }
-            sb.append(verdict)
+            sb.appendLine(verdict)
+            sb.appendLine()
+            sb.appendLine("✨ **Gloria's Practical Suggestions:**")
+            when {
+                ref.proteinPer100g >= 15.0 -> {
+                    sb.appendLine("• **Best Timing:** Include this at your **1:45 PM homemade lunch** or **post-workout evening meal** for steady amino acid delivery.")
+                    sb.appendLine("• **Smart Pairing:** Pair with 1 bowl of cucumber/tomato salad and 1–2 rotis or 50g rice for balanced micronutrients and digestion.")
+                }
+                (ref.sugarPer100g ?: 0.0) >= 15.0 -> {
+                    sb.appendLine("• **Portion Control:** Limit to **1 small serving** and avoid eating it alone on an empty stomach to prevent energy crashes.")
+                    sb.appendLine("• **Healthier Swap:** Pair with **250 ml low-fat protein milk** or **soaked almonds** to slow sugar absorption.")
+                }
+                ref.carbsPer100g >= 20.0 -> {
+                    sb.appendLine("• **Best Timing:** Have this **60–90 minutes pre-workout** or at your **1:45 PM lunch** when insulin sensitivity and training energy demand are highest.")
+                    sb.appendLine("• **Protein Pairing:** Combine with boiled eggs or protein milk so the meal stays satiating.")
+                }
+                else -> {
+                    sb.appendLine("• **Portion Tip:** Keep to **${grams.toInt()}g** and balance the rest of your plate with lean protein and fiber-rich vegetables.")
+                    sb.appendLine("• **Daily Fit:** Pairs well with your **3–4 L hydration** and 6-day training schedule.")
+                }
+            }
+            sb.appendLine()
+            sb.append("💬 *Would you like me to suggest a higher-protein swap or fit this into your 1:45 PM / evening meal?*")
             return sb.toString().trim()
         }
 
@@ -716,46 +742,49 @@ class AiCoachService {
 
         return when {
             q.contains("who are you") || q.contains("your name") || (q.contains("hi") && q.length <= 12) || (q.contains("hello") && q.length <= 15) -> {
-                "Hi ${profile.name}! I'm **Gloria**, your Certified Dietitian & Fitness Coach.\n\nI have **live worldwide nutrition database access**—ask me the calories, protein, carbs, or fat of *any* food or brand worldwide (e.g., *“nutrition in 150g paneer”* or *“calories in 100g oats”*), or ask about meal timing, deficiencies, and your 6-day gym split!"
+                "Hi ${profile.name}! I'm **Gloria**, your Certified Dietitian & Fitness Coach.\n\nI have **live worldwide nutrition database access** and know your **6-day gym split & 5-meal daily plan**.\n\n✨ **Suggestions to start:**\n• Ask me nutrition facts for any food (e.g., *“150g paneer”* or *“100g oats”*).\n• Ask for meal swaps, pre/post-workout timing, or vitamin/digestion advice."
             }
             q.contains("bmr") || q.contains("tdee") || q.contains("calorie") && (q.contains("need") || q.contains("daily") || q.contains("my")) -> {
-                "📊 **Gloria's Clinical Calorie & Macro Assessment:**\nBased on your stats (**${profile.weightKg} kg, ${profile.heightCm.toInt()} cm, age ${profile.age}**, training **${profile.daysPerWeek} days/week**):\n• **BMR (Basal Metabolic Rate):** ~$bmr kcal/day\n• **Maintenance (TDEE):** ~$tdee kcal/day\n• **Recommended Protein:** **$targetProtein g/day** (~1.8–2.0 g/kg)\n• Your current **1,750 kcal / 124g protein** plan keeps you lean while fueling muscle recovery."
+                "📊 **Gloria's Clinical Calorie & Macro Assessment:**\nBased on your stats (**${profile.weightKg} kg, ${profile.heightCm.toInt()} cm, age ${profile.age}**, training **${profile.daysPerWeek} days/week**):\n• **BMR:** ~$bmr kcal/day | **Maintenance (TDEE):** ~$tdee kcal/day\n• **Recommended Protein:** **$targetProtein g/day** (~1.8–2.0 g/kg)\n\n✨ **Gloria's Practical Suggestions:**\n• Stick to your **1,750 kcal / 124g protein** schedule on fat-loss days, and add **+200 kcal** (e.g., 1 banana + 15 almonds) on heavy Leg days if you feel low energy.\n• Keep **3–4 L water** steady so metabolism and recovery stay high.\n\n💬 *Are you aiming to lose fat faster or build more muscle mass right now?*"
             }
             q.contains("pre") && q.contains("workout") || q.contains("post") && q.contains("workout") || q.contains("before gym") || q.contains("after gym") -> {
-                "⏱️ **Gloria's Pre & Post-Workout Nutrition Timing:**\n• **Pre-Workout (60–90 min before):** Easily digestible carbs + light protein (e.g., **1 banana + black coffee**, or your **3:30 PM 250 ml low-fat protein milk**).\n• **Post-Workout (within 60–90 min after):** Fast protein + carbs to refill glycogen and trigger muscle synthesis—your **4 whole-egg boiled omelette + 50g rice** fits this window well!"
+                "⏱️ **Gloria's Pre & Post-Workout Nutrition Timing:**\n• **Pre-Workout (60–90 min before):** Easily digestible carbs + light protein.\n• **Post-Workout (within 60–90 min after):** Fast protein + carbs to refill muscle glycogen.\n\n✨ **Gloria's Practical Suggestions:**\n• **Before Gym:** Take your **3:30 PM 250 ml low-fat protein milk** + **1 medium banana** or black coffee 45 min before training for stronger lifts.\n• **After Gym:** Your **4 whole-egg boiled omelette + 50g rice** is great—add a pinch of salt and 1 bowl of veggies for electrolytes & recovery.\n\n💬 *What time do you usually hit the gym so I can fine-tune your exact meal gap?*"
+            }
+            q.contains("snack") || q.contains("hungry") || q.contains("craving") || q.contains("sweet") -> {
+                "🍏 **Gloria's Smart Snack & Craving Guide:**\nMid-day cravings usually happen when protein or fiber is spaced too far apart.\n\n✨ **Gloria's Practical Suggestions:**\n• **High-Protein Savory:** Roasted makhana (30g) or sprouted moong chaat with lemon & cucumber.\n• **Sweet Craving Fix:** 1 apple or 100g plain curd with a pinch of cinnamon—kills sugar cravings under 120 kcal.\n• **Hydration Check:** Drink **300 ml water** first; mild dehydration often mimics hunger.\n\n💬 *Which time of day do you feel hungriest?*"
             }
             q.contains("vitamin") || q.contains("deficien") || q.contains("b12") || q.contains("iron") || q.contains("calcium") || q.contains("omega") || q.contains("zinc") || q.contains("magnesium") -> {
-                "🩺 **Gloria's Micronutrient & Deficiency Guide:**\n• **Vitamin B12 & D:** Whole eggs and fortified milk help B12; get 15–20 min morning sunlight or check Vitamin D3 levels.\n• **Calcium:** Your two **250 ml protein milk** servings cover a strong portion of daily calcium.\n• **Iron & Magnesium:** Include spinach/green sabzi, soaked almonds, and dal in your 1:45 PM homemade lunch for oxygen transport and cramp prevention."
+                "🩺 **Gloria's Micronutrient & Deficiency Guide:**\n• **Vitamin B12 & D:** Whole eggs and fortified milk support B12; get 15–20 min morning sunlight for Vitamin D3.\n• **Calcium:** Your two **250 ml protein milk** servings cover a strong portion of daily calcium.\n\n✨ **Gloria's Practical Suggestions:**\n• Squeeze **fresh lemon juice** over your 1:45 PM dal/sabzi—Vitamin C boosts plant iron absorption.\n• Add **5 walnuts or 10 soaked almonds** in the morning for Omega-3, magnesium, and joint support.\n\n💬 *Do you feel any fatigue, cramps, or hair fall that you'd like me to check diet solutions for?*"
             }
             q.contains("supplement") || q.contains("creatine") || q.contains("whey") || q.contains("bcaa") -> {
-                "💊 **Gloria's Evidence-Based Supplement Advice:**\n• **Creatine Monohydrate (3–5g/day):** Most researched supplement for strength & muscle volume—take anytime daily with your **3–4 L water**.\n• **Whey Protein:** Only needed if you fall short of **${targetProtein}g/day** from eggs, protein milk, and homemade meals.\n• **Skip BCAAs:** Complete proteins (eggs & milk) already contain all essential BCAAs."
+                "💊 **Gloria's Evidence-Based Supplement Advice:**\n• **Creatine Monohydrate (3–5g/day):** Proven safe for strength & muscle fullness.\n• **Whey Protein:** Only a convenience tool if food falls short of **$targetProtein g/day**.\n• **Skip BCAAs:** Eggs and protein milk already supply full essential amino acids.\n\n✨ **Gloria's Practical Suggestions:**\n• If taking **Creatine**, take **3–5g daily** after your workout with your evening meal and keep water at **3.5–4 L/day**.\n• Prioritize whole foods first—you already get **~124g protein** naturally from your 5-meal plan.\n\n💬 *Would you like me to check if you need whey based on your current weight goal?*"
             }
             q.contains("bloat") || q.contains("digest") || q.contains("gas") || q.contains("constipat") || q.contains("fiber") -> {
-                "🌿 **Gloria's Digestive Health Advice:**\n• High-protein diets (eggs + milk) need **25–30g of dietary fiber/day**—add cucumber/carrot salad and leafy vegetables to your 1:45 PM homemade lunch.\n• Spread your **3–4 L water** evenly across the day rather than chugging it all at once.\n• If milk causes bloating, try **lactose-free protein milk** or **curd/buttermilk**."
+                "🌿 **Gloria's Digestive Health Advice:**\nHigh-protein diets (eggs + milk) need adequate fiber and hydration to digest smoothly.\n\n✨ **Gloria's Practical Suggestions:**\n• Add **1 full bowl of cucumber/carrot/tomato salad + 1 tsp jeera (cumin) in buttermilk** with your 1:45 PM lunch.\n• Sip your **3–4 L water** evenly throughout the day instead of drinking large amounts right with meals.\n• If milk causes heaviness, swap one 250 ml serving for **homemade curd/chaas** or lactose-free protein milk.\n\n💬 *Does the bloating happen after morning eggs, protein milk, or lunch?*"
             }
             q.contains("cholesterol") || q.contains("yolk") || q.contains("how many egg") -> {
-                "🥚 **Gloria's Clinical Note on Whole Eggs:**\n• Eating **6 boiled eggs in the morning + 4 whole eggs in the evening (10/day)** provides ~60g+ complete protein, choline, and Vitamin D.\n• For healthy active lifters, dietary cholesterol has a smaller impact than saturated/trans fat—however, if you ever want to reduce calories or cholesterol, swapping **2–3 evening yolks for egg whites** keeps the protein high while cutting ~110–165 kcal of fat."
+                "🥚 **Gloria's Clinical Note on Whole Eggs:**\nEating **6 boiled eggs in the morning + 4 whole eggs in the evening (10/day)** provides ~60g+ complete protein, choline, and Vitamin D.\n\n✨ **Gloria's Practical Suggestions:**\n• If your lipid profile is normal and you lift 6 days/week, whole eggs are generally well tolerated—keep cooking oils minimal (**≤ 1–2 tsp/day**).\n• For leaner fat loss or lower cholesterol, swap **2–3 evening yolks for egg whites** (saves ~110–165 kcal while keeping all protein).\n\n💬 *Would you like me to adjust your evening omelette to a 2 whole + 3 egg-white mix?*"
             }
             q.contains("squat") || q.contains("lower back") || q.contains("back pain") || q.contains("knee") -> {
-                "**Gloria's Squat & Lower Back Guide:**\n• **Brace before descending:** Take a deep breath into your belly and tighten your abs.\n• **Track knees over toes:** Push knees slightly outward in line with your toes.\n• **Neutral spine:** Keep chest proud and finish Legs & Shoulders day with quad, hamstring, and calf stretches."
+                "**Gloria's Squat & Lower Back Guide:**\n• **Brace before descending:** Deep belly breath + tight abs.\n• **Track knees over toes** and keep your spine neutral.\n\n✨ **Gloria's Practical Suggestions:**\n• Warm up 5 minutes with bodyweight squats + hip circles before loading the bar.\n• Always complete your **mandatory quad, hamstring, and hip-flexor stretches** at the end of Legs & Shoulders day.\n• Eat a potassium-rich banana or coconut water if muscle tightness hits.\n\n💬 *Is the discomfort during squats, RDLs, or after the workout?*"
             }
             q.contains("leg") || q.contains("shoulder") || q.contains("chest") || q.contains("tricep") || q.contains("back") || q.contains("bicep") || q.contains("stretch") -> {
-                "**Gloria's 6-Day Gym Split Coaching:**\n• **Day 1 & 4 (Legs & Shoulders):** Focus on full depth on squats/leg press, controlled RDLs, strict lateral raises, and 30–45s quad/hamstring/shoulder stretches.\n• **Day 2 & 5 (Chest & Triceps):** Retract shoulder blades on bench, control 2s negatives, and finish with doorway pec & overhead tricep stretches.\n• **Day 3 & 6 (Back & Biceps):** Pull with elbows on pulldowns/rows, avoid swinging on curls, and finish with a dead-hang lat stretch."
+                "**Gloria's 6-Day Gym Split Coaching:**\n• **Day 1 & 4 (Legs & Shoulders):** Controlled 2–3s eccentric + strict lateral raises.\n• **Day 2 & 5 (Chest & Triceps):** Retracted scapula + steady elbows on tricep work.\n• **Day 3 & 6 (Back & Biceps):** Pull with elbows + zero swinging on curls.\n\n✨ **Gloria's Practical Suggestions:**\n• Never skip the **mandatory 30–45s stretches** at the end of each day—it speeds up recovery so you can train 6 days/week safely.\n• Have your **4-egg omelette + 50g rice** within 60–90 min post-workout.\n\n💬 *Which workout day are you training today?*"
             }
             q.contains("water") || q.contains("hydrat") || q.contains("drink") -> {
-                "💧 **Gloria's Hydration Protocol:**\n• Your **3–4 L daily target (3,500 ml)** is ideal for a 6-day gym split.\n• Drink 500 ml on waking, 500–750 ml during your workout, and finish the rest before 9 PM."
+                "💧 **Gloria's Hydration Protocol:**\nYour **3–4 L daily target (3,500 ml)** is spot-on for a 6-day gym split.\n\n✨ **Gloria's Practical Suggestions:**\n• **Morning:** 500 ml warm/plain water right after waking.\n• **Gym Session:** 500–750 ml sipped between sets.\n• **Afternoon–Evening:** Finish the remaining 2 L before 9 PM so sleep isn't interrupted.\n\n💬 *Want me to turn on 2-hour Hydration Reminders in Profile?*"
             }
             q.contains("step") || q.contains("walk") || q.contains("jog") || q.contains("cardio") || q.contains("heart") || q.contains("bpm") -> {
-                "❤️ **Gloria's Cardio & Heart Rate Guide:**\n• Aim for **7,000–10,000 daily steps** at a steady walking pace (**≤ 6.0 km/h**).\n• **Fat Burn Zone:** 60–70% of max HR (`220 - age`). **Cardio Zone:** 70–85%."
+                "❤️ **Gloria's Cardio & Heart Rate Guide:**\n• Aim for **7,000–10,000 daily steps** at a steady walking pace (**≤ 6.0 km/h**).\n\n✨ **Gloria's Practical Suggestions:**\n• Do a **15-minute brisk walk after your 1:45 PM lunch or evening meal**—it improves digestion and blood sugar control without tiring your legs for squats.\n• Stay in the **Fat Burn Zone (60–70% max HR)** for recovery walks.\n\n💬 *Would you like to check your heart rate zone right now from the Home screen?*"
             }
             q.contains("fat loss") || q.contains("cut") || q.contains("lose weight") || q.contains("belly") -> {
-                "🔥 **Gloria's Fat Loss Nutrition Plan:**\n• Maintain a gentle **300–400 kcal deficit** while keeping protein at **$targetProtein g/day**.\n• Prioritize high-satiety foods (boiled eggs, salad, dal, veggies) and keep **8,000+ daily steps**."
+                "🔥 **Gloria's Fat Loss Nutrition Plan:**\nFat loss comes from a steady **300–400 kcal deficit** while keeping protein high (**$targetProtein g/day**) so you lose fat, not muscle.\n\n✨ **Gloria's Practical Suggestions:**\n• Keep your **6 morning eggs, two 250 ml protein milks, and 1:45 PM homemade lunch** consistent, and keep lunch oil/ghee to **1–2 tsp**.\n• Hit **8,000+ daily steps** and **3.5 L water** daily.\n• Weigh yourself once a week (morning, empty stomach) to track true progress.\n\n💬 *Should I suggest a lower-calorie swap for your lunch or evening meal?*"
             }
             q.contains("muscle") || q.contains("gain") || q.contains("bulk") || q.contains("strength") -> {
-                "💪 **Gloria's Muscle Gain Nutrition & Training:**\n• Eat **$targetProtein g+ protein/day** across your 5 meals and progress weights by 1.25–2.5 kg once you hit all target reps cleanly.\n• Sleep **7–8 hours** nightly so growth hormone and muscle repair peak."
+                "💪 **Gloria's Muscle Gain Nutrition & Training:**\nBuilding lean muscle requires **$targetProtein g+ protein/day**, progressive overload, and 7–8 hours of sleep.\n\n✨ **Gloria's Practical Suggestions:**\n• Increase your evening rice from **50g to 80–100g** on heavy Leg & Back days if your weight isn't going up.\n• Add **10 soaked almonds or 1 tbsp peanut butter** if you need extra healthy calories.\n• Add 1–2 reps or 1.25–2.5 kg each week on compound lifts.\n\n💬 *Are you trying to lean-bulk slowly or stay at maintenance weight?*"
             }
             else -> {
-                "🥗 **Gloria (Dietitian) on “$question”:**\n• For your **${profile.fitnessGoal.displayName}** goal (${profile.weightKg} kg, ${profile.daysPerWeek}-day gym split), keep hitting **$targetProtein g protein/day**, **3–4 L water**, and whole-food micronutrients from your homemade lunch.\n• Want exact **worldwide nutrition facts** for any food? Just ask e.g. *“calories and protein in 100g paneer”* or *“nutrition in 50g oats”*!"
+                "🥗 **Gloria (Certified Dietitian) on “$question”:**\nFor your **${profile.fitnessGoal.displayName}** goal (**${profile.weightKg} kg**, **${profile.daysPerWeek}-day gym split**), consistency across nutrition, hydration, and recovery drives 80% of results.\n\n✨ **Gloria's Practical Suggestions:**\n• Keep protein at **$targetProtein g/day** across your 5 daily meals (eggs, low-fat protein milk, homemade lunch, omelette + rice) and **3–4 L water**.\n• Add **1 bowl of fresh salad/vegetables** to your 1:45 PM lunch for fiber, vitamins, and gut health.\n• For exact **worldwide nutrition facts** on any food or brand, ask e.g. *“nutrition in 100g paneer”* or *“calories in 50g oats”*.\n\n💬 *Tell me a bit more about your goal with this—do you want a meal swap, portion size, or workout adjustment?*"
             }
         }
     }

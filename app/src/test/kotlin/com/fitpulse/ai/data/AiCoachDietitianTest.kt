@@ -30,5 +30,6 @@ class AiCoachDietitianTest {
         assertTrue(reply.contains("Gloria"))
         assertTrue(reply.contains("330 kcal"))
         assertTrue(reply.contains("62.0g"))
+        assertTrue(reply.contains("Practical Suggestions"))
     }
 }

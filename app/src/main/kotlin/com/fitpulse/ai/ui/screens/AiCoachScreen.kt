@@ -47,12 +47,29 @@ fun AiCoachScreen(
     var planGeneratedBanner by remember { mutableStateOf(false) }
     var showApiKeyDialog by remember { mutableStateOf(false) }
 
-    val quickQuestions = listOf(
-        "Nutrition facts in 100g paneer",
-        "Calories & protein in 150g chicken breast",
-        "Best pre-workout & post-workout meal?",
-        "How many daily calories & protein do I need?"
-    )
+    val lastBotMsg = chatMessages.lastOrNull { !it.isUser }?.message?.lowercase().orEmpty()
+    val quickQuestions = remember(lastBotMsg) {
+        when {
+            lastBotMsg.contains("nutrition breakdown") || lastBotMsg.contains("protein") -> listOf(
+                "Suggest a healthy snack for cravings",
+                "Best pre-workout & post-workout meal?",
+                "How to prevent bloating & improve digestion?",
+                "How many daily calories & protein do I need?"
+            )
+            lastBotMsg.contains("egg") || lastBotMsg.contains("cholesterol") -> listOf(
+                "Should I swap evening yolks for egg whites?",
+                "Nutrition facts in 100g paneer",
+                "Do I need creatine or whey?",
+                "Best fiber foods for lunch?"
+            )
+            else -> listOf(
+                "Nutrition facts in 100g paneer",
+                "Best pre-workout & post-workout meal?",
+                "Suggest a healthy snack for cravings",
+                "How many daily calories & protein do I need?"
+            )
+        }
+    }
 
     // Auto-scroll to newest message or typing indicator
     LaunchedEffect(chatMessages.size, isSending) {
