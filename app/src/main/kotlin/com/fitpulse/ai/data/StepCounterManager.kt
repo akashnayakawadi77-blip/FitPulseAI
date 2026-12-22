@@ -306,6 +306,8 @@ class StepBootReceiver : BroadcastReceiver() {
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             StepCounterManager.scheduleBackgroundSync(context)
             StepCounterManager.triggerImmediateSync(context)
+            val settings = LocalDatabase(context.applicationContext).loadReminderSettings()
+            ReminderScheduler.applySettings(context.applicationContext, settings)
         }
     }
 }

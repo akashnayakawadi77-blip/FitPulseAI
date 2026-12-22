@@ -349,6 +349,29 @@ fun ProfileScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                Text("Daily Updates Summary", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text("Daily steps, calories & progress at 8:00 PM", color = Color.Gray, fontSize = 11.sp)
+                            }
+                            Switch(
+                                checked = reminderSettings.dailySummaryEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    val updated = reminderSettings.copy(dailySummaryEnabled = enabled)
+                                    repository.updateReminderSettings(updated)
+                                    ReminderScheduler.applySettings(context, updated)
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = ElectricViolet)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text("Daily Workout Reminder", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                 Text("Reminds you at 6:00 PM daily", color = Color.Gray, fontSize = 11.sp)
                             }
@@ -387,6 +410,21 @@ fun ProfileScreen(
                                 },
                                 colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = ElectricCyan)
                             )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                ReminderScheduler.sendDailyUpdateNow(context)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.Notifications, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Send Test Daily Update Now", color = Color.White, fontSize = 12.sp)
                         }
                     }
                 }

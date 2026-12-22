@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import com.fitpulse.ai.data.FitnessRepository
+import com.fitpulse.ai.data.ReminderScheduler
 import com.fitpulse.ai.data.StepCounterManager
 import com.fitpulse.ai.data.WorkoutMusicPlayer
 import com.fitpulse.ai.ui.theme.FitPulseAITheme
@@ -23,14 +24,26 @@ class MainActivity : ComponentActivity() {
     private lateinit var repository: FitnessRepository
     private var stepCounterManager: StepCounterManager? = null
 
-    private val activityRecognitionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        repository.updateStepTrackingStatus(granted)
-        if (granted) {
+    private val permissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val activityGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            results[Manifest.permission.ACTIVITY_RECOGNITION] == true ||
+                StepCounterManager.hasActivityPermission(this)
+        } else true
+
+        repository.updateStepTrackingStatus(activityGranted)
+        if (activityGranted) {
             StepCounterManager.scheduleBackgroundSync(applicationContext)
             StepCounterManager.triggerImmediateSync(applicationContext)
             stepCounterManager?.start()
+        }
+
+        val notifGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            results[Manifest.permission.POST_NOTIFICATIONS] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (notifGranted) {
+            ReminderScheduler.applySettings(applicationContext, repository.reminderSettings.value)
         }
     }
 
@@ -41,18 +54,27 @@ class MainActivity : ComponentActivity() {
             repository.updateDeviceSteps(steps)
         }
 
-        val hasPermission = StepCounterManager.hasActivityPermission(this)
-        repository.updateStepTrackingStatus(hasPermission)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (hasPermission) {
-                StepCounterManager.scheduleBackgroundSync(applicationContext)
-                StepCounterManager.triggerImmediateSync(applicationContext)
-            } else {
-                activityRecognitionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-            }
-        } else {
+        val hasActivityPermission = StepCounterManager.hasActivityPermission(this)
+        repository.updateStepTrackingStatus(hasActivityPermission)
+
+        val missingPermissions = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasActivityPermission) {
+            missingPermissions.add(Manifest.permission.ACTIVITY_RECOGNITION)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            missingPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        if (hasActivityPermission) {
             StepCounterManager.scheduleBackgroundSync(applicationContext)
             StepCounterManager.triggerImmediateSync(applicationContext)
+        }
+        ReminderScheduler.applySettings(applicationContext, repository.reminderSettings.value)
+
+        if (missingPermissions.isNotEmpty()) {
+            permissionsLauncher.launch(missingPermissions.toTypedArray())
         }
 
         enableEdgeToEdge()

@@ -106,10 +106,13 @@ data class FoodCatalogItem(
 
 @Serializable
 data class ReminderSettings(
-    val workoutReminderEnabled: Boolean = false,
+    val workoutReminderEnabled: Boolean = true,
     val workoutReminderHour: Int = 18,
     val workoutReminderMinute: Int = 0,
-    val waterReminderEnabled: Boolean = false
+    val waterReminderEnabled: Boolean = false,
+    val dailySummaryEnabled: Boolean = true,
+    val dailySummaryHour: Int = 20,
+    val dailySummaryMinute: Int = 0
 )
 
 @Serializable
