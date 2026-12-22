@@ -37,7 +37,6 @@ import com.fitpulse.ai.data.model.LoggedFoodItem
 import com.fitpulse.ai.data.model.MealPlanItem
 import com.fitpulse.ai.data.model.MealScanResult
 import com.fitpulse.ai.ui.components.AnimatedCircularScoreRing
-import com.fitpulse.ai.ui.components.BarcodeScannerDialog
 import com.fitpulse.ai.ui.components.GlassCard
 import com.fitpulse.ai.ui.theme.*
 import kotlinx.coroutines.launch
@@ -53,8 +52,6 @@ fun NutritionScreen(
     val scope = rememberCoroutineScope()
     val nutritionPlan by repository.nutritionPlan.collectAsState()
     val loggedFoods by repository.loggedFoods.collectAsState()
-    var showLogFoodDialog by remember { mutableStateOf(false) }
-    var showBarcodeDialog by remember { mutableStateOf(false) }
     var isScanningMeal by remember { mutableStateOf(false) }
     var scanErrorMessage by remember { mutableStateOf<String?>(null) }
     var pendingScanResult by remember { mutableStateOf<MealScanResult?>(null) }
@@ -116,78 +113,10 @@ fun NutritionScreen(
                     color = Color.White
                 )
                 Text(
-                    text = "Scan meals, barcodes, or search Indian foods",
+                    text = "Your daily meal schedule & 3–4L hydration plan",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
-            }
-
-            Button(
-                onClick = { showLogFoodDialog = true },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = Color.Black),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Log Food", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-        }
-
-        // Quick Scan Action Bar: AI Meal Photo + Barcode Scanner
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(enabled = !isScanningMeal) {
-                        mealPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                shape = RoundedCornerShape(14.dp),
-                color = GymDarkSurfaceElevated,
-                border = androidx.compose.foundation.BorderStroke(1.dp, NeonGreen.copy(alpha = 0.35f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    if (isScanningMeal) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = NeonGreen, strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(17.dp))
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isScanningMeal) "Scanning..." else "AI Meal Scan",
-                        color = NeonGreen,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { showBarcodeDialog = true },
-                shape = RoundedCornerShape(14.dp),
-                color = GymDarkSurfaceElevated,
-                border = androidx.compose.foundation.BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Barcode Scan", color = ElectricCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
             }
         }
 
@@ -300,21 +229,12 @@ fun NutritionScreen(
 
                 // Today's Food Log Section
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Today's Food Log (${loggedFoods.size})",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                        TextButton(onClick = { showLogFoodDialog = true }) {
-                            Text("+ Add Item", color = ElectricCyan, fontSize = 13.sp)
-                        }
-                    }
+                    Text(
+                        text = "Today's Meals Logged (${loggedFoods.size})",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
                 }
 
                 if (loggedFoods.isEmpty()) {
@@ -328,14 +248,13 @@ fun NutritionScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { showLogFoodDialog = true }
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Default.RestaurantMenu, contentDescription = null, tint = Color.Gray)
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
-                                    text = "No foods logged today yet. Tap here to search Indian & fitness foods!",
+                                    text = "No meals logged today yet. Tap Log Meal on any scheduled meal below!",
                                     color = Color.Gray,
                                     fontSize = 13.sp
                                 )
@@ -435,10 +354,10 @@ fun NutritionScreen(
                     }
                 }
 
-                // AI Meal Suggestions Section
+                // Daily Meal Schedule Section
                 item {
                     Text(
-                        text = "AI Recommended Meal Plan",
+                        text = "Daily Nutrition Schedule",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
@@ -470,36 +389,6 @@ fun NutritionScreen(
                 }
             }
         }
-    }
-
-    if (showLogFoodDialog) {
-        FoodSearchAndLogDialog(
-            onDismiss = { showLogFoodDialog = false },
-            onLogFood = { item ->
-                repository.logFood(item)
-                showLogFoodDialog = false
-            }
-        )
-    }
-
-    if (showBarcodeDialog) {
-        BarcodeScannerDialog(
-            onDismiss = { showBarcodeDialog = false },
-            onBarcodeDetected = { code ->
-                showBarcodeDialog = false
-                isScanningMeal = true
-                scanErrorMessage = null
-                scope.launch {
-                    val result = OpenFoodFactsService.lookupBarcode(code)
-                    isScanningMeal = false
-                    if (result != null) {
-                        pendingScanResult = result
-                    } else {
-                        scanErrorMessage = "Barcode $code not found in OpenFoodFacts — try custom entry."
-                    }
-                }
-            }
-        )
     }
 
     pendingScanResult?.let { result ->

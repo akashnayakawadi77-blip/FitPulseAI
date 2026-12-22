@@ -33,7 +33,7 @@ data class UserProfile(
     val fitnessGoal: FitnessGoal = FitnessGoal.MUSCLE_BUILD,
     val fitnessLevel: FitnessLevel = FitnessLevel.INTERMEDIATE,
     val workoutEnvironment: WorkoutEnvironment = WorkoutEnvironment.FULL_GYM,
-    val daysPerWeek: Int = 4,
+    val daysPerWeek: Int = 6,
     val geminiApiKey: String = "",
     val onboardingCompleted: Boolean = false,
     val profilePhotoPath: String = "",

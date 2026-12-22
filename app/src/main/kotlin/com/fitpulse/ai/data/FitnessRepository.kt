@@ -94,15 +94,20 @@ class FitnessRepository(private val context: Context? = null) {
 
         val savedDays = db?.loadWorkoutDays()
         val savedNutrition = db?.loadNutritionPlan()
-        if (savedDays != null && savedNutrition != null) {
+        if (savedDays != null && savedNutrition != null && db.hasFlag("v300_plan_applied")) {
             _workoutDays.value = savedDays
             _nutritionPlan.value = savedNutrition
         } else {
-            val initialPlan = coachService.generateSmartFallbackPlan(profile)
+            val updatedProfile = profile.copy(daysPerWeek = 6)
+            _userProfile.value = updatedProfile
+            db?.saveUserProfile(updatedProfile)
+            val initialPlan = coachService.generateSmartFallbackPlan(updatedProfile)
             _workoutDays.value = initialPlan.first
-            _nutritionPlan.value = initialPlan.second.copy(currentWaterMl = 0)
+            val preservedWater = savedNutrition?.currentWaterMl ?: 0
+            _nutritionPlan.value = initialPlan.second.copy(currentWaterMl = preservedWater)
             db?.saveWorkoutDays(_workoutDays.value)
             _nutritionPlan.value?.let { db?.saveNutritionPlan(it) }
+            db?.setFlag("v300_plan_applied")
         }
 
         _selectedDayIndex.value = (db?.loadSelectedDayIndex() ?: 0)

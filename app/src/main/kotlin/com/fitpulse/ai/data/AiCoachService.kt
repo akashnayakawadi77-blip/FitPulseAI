@@ -346,50 +346,59 @@ class AiCoachService {
 
         val meals = listOf(
             MealPlanItem(
-                title = "High-Protein Power Breakfast",
-                mealType = "Breakfast",
-                calories = (dailyCalories * 0.28).toInt(),
-                proteinGrams = (proteinTarget * 0.28).toInt(),
-                carbsGrams = (carbsTarget * 0.30).toInt(),
-                fatGrams = (fatTarget * 0.25).toInt(),
-                suggestion = "Paneer Bhurji / 3 Eggs with 2 Multigrain Rotis, warm oats with chia seeds and almonds."
+                title = "Morning (Up to 9:00 AM) • 6 Boiled Eggs",
+                mealType = "Morning",
+                calories = 420,
+                proteinGrams = 36,
+                carbsGrams = 2,
+                fatGrams = 30,
+                suggestion = "6 boiled eggs (whole or 4 whole + 2 whites as preferred) before 9:00 AM for steady morning protein."
             ),
             MealPlanItem(
-                title = "Balanced Muscle Fuel Lunch",
+                title = "11:30 AM • 250 ml Low-Fat Protein Milk",
+                mealType = "Mid-Morning",
+                calories = 150,
+                proteinGrams = 18,
+                carbsGrams = 12,
+                fatGrams = 2,
+                suggestion = "250 ml chilled low-fat protein milk to bridge morning and lunch."
+            ),
+            MealPlanItem(
+                title = "1:45 PM • Homemade Lunch",
                 mealType = "Lunch",
-                calories = (dailyCalories * 0.35).toInt(),
-                proteinGrams = (proteinTarget * 0.35).toInt(),
-                carbsGrams = (carbsTarget * 0.35).toInt(),
-                fatGrams = (fatTarget * 0.35).toInt(),
-                suggestion = "Grilled Chicken Breast or Soya Chunks Curry with Brown Rice, Dal Tadka, and fresh cucumber salad."
+                calories = 550,
+                proteinGrams = 24,
+                carbsGrams = 72,
+                fatGrams = 16,
+                suggestion = "Home-cooked meal: Dal, 2 Rotis or Rice, seasonal Sabzi, curd & fresh salad."
             ),
             MealPlanItem(
-                title = "Pre/Post Workout Recharge",
-                mealType = "Snack",
-                calories = (dailyCalories * 0.15).toInt(),
-                proteinGrams = (proteinTarget * 0.15).toInt(),
-                carbsGrams = (carbsTarget * 0.20).toInt(),
-                fatGrams = (fatTarget * 0.10).toInt(),
-                suggestion = "Sprouted Moong Chaat or Roasted Makhana with whey protein / Greek yogurt."
+                title = "3:30 PM • 250 ml Low-Fat Protein Milk",
+                mealType = "Afternoon",
+                calories = 150,
+                proteinGrams = 18,
+                carbsGrams = 12,
+                fatGrams = 2,
+                suggestion = "250 ml low-fat protein milk for sustained pre-workout amino acids."
             ),
             MealPlanItem(
-                title = "Recovery & Repair Dinner",
-                mealType = "Dinner",
-                calories = (dailyCalories * 0.22).toInt(),
-                proteinGrams = (proteinTarget * 0.22).toInt(),
-                carbsGrams = (carbsTarget * 0.15).toInt(),
-                fatGrams = (fatTarget * 0.30).toInt(),
-                suggestion = "Tofu / Fish Curry with steamed vegetables and 1 Multigrain Roti with a touch of ghee."
+                title = "Evening • 4 Whole Eggs Boiled Omelette + 50g Rice",
+                mealType = "Evening",
+                calories = 480,
+                proteinGrams = 28,
+                carbsGrams = 39,
+                fatGrams = 22,
+                suggestion = "4 whole eggs boiled omelette paired with 50g cooked/weighed rice for post-gym recovery."
             )
         )
 
         val nutritionPlan = NutritionPlan(
-            dailyCalories = dailyCalories,
-            proteinTargetGrams = proteinTarget,
-            carbsTargetGrams = carbsTarget,
-            fatTargetGrams = fatTarget,
-            waterTargetMl = (profile.weightKg * 40).toInt(), // 40ml per kg
-            currentWaterMl = 1250,
+            dailyCalories = 1750,
+            proteinTargetGrams = 124,
+            carbsTargetGrams = 137,
+            fatTargetGrams = 72,
+            waterTargetMl = 3500, // 3 to 4 Liters daily target
+            currentWaterMl = 0,
             meals = meals
         )
 
@@ -404,54 +413,71 @@ class AiCoachService {
             FitnessGoal.ENDURANCE -> "15-20" to 30
         }
 
+        val legsShouldersExercises = listOf(
+            Exercise("ex_squat", "Barbell Back Squat", "Quads & Glutes", 4, repRange, restSec, 60f, "Hit parallel depth, drive knees outward on the way up."),
+            Exercise("ex_leg_press", "Leg Press", "Legs", 3, "10-12", restSec, 100f, "Keep feet shoulder-width, avoid locking knees at the top."),
+            Exercise("ex_rdl", "Romanian Deadlift (RDL)", "Hamstrings", 3, repRange, restSec, 45f, "Hinge at hips, feel a deep hamstring stretch."),
+            Exercise("ex_calf_raise", "Standing Calf Raises", "Calves", 4, "15", 30, 40f, "Pause 2 seconds at the bottom stretch and top squeeze."),
+            Exercise("ex_ohp", "Standing Overhead Press", "Shoulders", 4, repRange, restSec, 30f, "Brace your core and press straight overhead."),
+            Exercise("ex_lat_raise", "Dumbbell Lateral Raises", "Side Delts", 4, "12-15", 45, 8f, "Lead with elbows, pause briefly at shoulder height."),
+            Exercise("ex_stretch_ls", "Mandatory Stretching (Quads, Hamstrings, Shoulders)", "Mobility & Recovery", 2, "30-45s", 15, 0f, "Hold quad, hamstring, calf, and cross-body shoulder stretches slowly.")
+        )
+
+        val chestTricepsExercises = listOf(
+            Exercise("ex_bench", "Barbell Bench Press", "Chest", 4, repRange, restSec, 50f, "Keep shoulder blades retracted and elbows at 45 degrees."),
+            Exercise("ex_incline_db", "Incline Dumbbell Press", "Upper Chest", 3, repRange, restSec, 18f, "Angle bench to 30 degrees and control the lowering phase."),
+            Exercise("ex_chest_fly", "Cable Chest Flys", "Chest", 3, "12-15", 45, 12f, "Squeeze inner chest smoothly without swinging."),
+            Exercise("ex_tricep_push", "Cable Tricep Pushdown", "Triceps", 3, "10-12", 45, 20f, "Keep elbows pinned to your ribs throughout."),
+            Exercise("ex_skull_crush", "EZ Bar Skullcrushers", "Triceps", 3, "10-12", 45, 18f, "Lower bar to forehead level with upper arms steady."),
+            Exercise("ex_stretch_ct", "Mandatory Stretching (Chest Doorway & Overhead Tricep)", "Mobility & Recovery", 2, "30-45s", 15, 0f, "Stretch pecs and triceps gently to prevent tightness.")
+        )
+
+        val backBicepsExercises = listOf(
+            Exercise("ex_lat_pulldown", "Lat Pulldown (Wide Grip)", "Lats", 4, repRange, restSec, 45f, "Pull bar down to upper chest, drive elbows down."),
+            Exercise("ex_seated_row", "Seated Cable Row", "Mid Back", 3, repRange, restSec, 40f, "Squeeze your shoulder blades together at full contraction."),
+            Exercise("ex_db_row", "Single-Arm Dumbbell Row", "Back", 3, repRange, restSec, 20f, "Pull elbow toward your hip, keep torso flat."),
+            Exercise("ex_face_pull", "Rope Face Pulls", "Rear Delts / Posture", 3, "15", 45, 15f, "Pull rope towards eye level and rotate hands outward."),
+            Exercise("ex_bicep_curl", "Incline Dumbbell Bicep Curls", "Biceps", 3, "10-12", 45, 10f, "Full elbow extension at the bottom for maximum stretch."),
+            Exercise("ex_hammer_curl", "Dumbbell Hammer Curls", "Biceps & Forearms", 3, "10-12", 45, 12f, "Keep palms neutral and control the descent."),
+            Exercise("ex_stretch_bb", "Mandatory Stretching (Lats Hang, Upper Back & Bicep)", "Mobility & Recovery", 2, "30-45s", 15, 0f, "Dead hang / child's pose for lats and wall stretch for biceps.")
+        )
+
         return listOf(
             WorkoutDay(
-                id = "day_push",
-                dayTitle = "Day 1: Push (Chest, Shoulders, Triceps)",
-                focusArea = "Upper Body Pushing & Hypertrophy",
-                exercises = listOf(
-                    Exercise("ex_bench", "Barbell Bench Press", "Chest", 4, repRange, restSec, 50f, "Keep shoulder blades retracted and elbows at 45 degrees."),
-                    Exercise("ex_incline_db", "Incline Dumbbell Press", "Upper Chest", 3, repRange, restSec, 18f, "Angle bench to 30 degrees, feel the stretch at bottom."),
-                    Exercise("ex_ohp", "Standing Overhead Press", "Shoulders", 3, repRange, restSec, 30f, "Engage glutes and core to protect your lower back."),
-                    Exercise("ex_lat_raise", "Dumbbell Lateral Raises", "Side Delts", 4, "12-15", 45, 8f, "Lead with elbows, pause 1 second at shoulder height."),
-                    Exercise("ex_tricep_push", "Cable Tricep Pushdown", "Triceps", 3, "10-12", 45, 20f, "Keep elbows pinned to your ribs throughout.")
-                )
+                id = "day_1_legs_shoulders",
+                dayTitle = "Day 1: Legs & Shoulders + Stretching",
+                focusArea = "Quads, Hamstrings, Delts & Mandatory Stretching",
+                exercises = legsShouldersExercises
             ),
             WorkoutDay(
-                id = "day_pull",
-                dayTitle = "Day 2: Pull (Back, Rear Delts, Biceps)",
-                focusArea = "Back Width, Density & Biceps",
-                exercises = listOf(
-                    Exercise("ex_deadlift", "Conventional Deadlift", "Back & Posterior Chain", 3, "5", 120, 70f, "Hinge at hips, keep spine neutral, push floor away."),
-                    Exercise("ex_lat_pulldown", "Lat Pulldown (Wide Grip)", "Lats", 4, repRange, restSec, 45f, "Pull bar down to upper chest, drive elbows down."),
-                    Exercise("ex_seated_row", "Seated Cable Row", "Mid Back", 3, repRange, restSec, 40f, "Squeeze your shoulder blades together at full contraction."),
-                    Exercise("ex_face_pull", "Rope Face Pulls", "Rear Delts / Posture", 4, "15", 45, 15f, "Pull rope towards eye level, rotate hands outward."),
-                    Exercise("ex_bicep_curl", "Incline Dumbbell Bicep Curls", "Biceps", 3, "10-12", 45, 10f, "Allow full elbow extension at bottom for maximum stretch.")
-                )
+                id = "day_2_chest_triceps",
+                dayTitle = "Day 2: Chest & Triceps + Stretching",
+                focusArea = "Chest Hypertrophy, Triceps & Mandatory Stretching",
+                exercises = chestTricepsExercises
             ),
             WorkoutDay(
-                id = "day_legs",
-                dayTitle = "Day 3: Legs & Core Power",
-                focusArea = "Quads, Hamstrings, Glutes & Abs",
-                exercises = listOf(
-                    Exercise("ex_squat", "Barbell Back Squat", "Quads & Glutes", 4, repRange, restSec, 60f, "Hit parallel depth, drive knees outward on way up."),
-                    Exercise("ex_rdl", "Romanian Deadlift (RDL)", "Hamstrings", 3, repRange, restSec, 45f, "Feel deep hamstring stretch, push hips far back."),
-                    Exercise("ex_leg_press", "Leg Press", "Legs", 3, "10-12", restSec, 100f, "Keep feet shoulder-width, avoid locking knees at top."),
-                    Exercise("ex_calf_raise", "Standing Calf Raises", "Calves", 4, "15", 30, 40f, "2-second pause at peak stretch and peak contraction."),
-                    Exercise("ex_hanging_leg", "Hanging Leg Raises", "Core", 3, "12-15", 45, 0f, "Curl pelvis up towards sternum to isolate lower abs.")
-                )
+                id = "day_3_back_biceps",
+                dayTitle = "Day 3: Back & Biceps + Stretching",
+                focusArea = "Lats, Mid-Back, Biceps & Mandatory Stretching",
+                exercises = backBicepsExercises
             ),
             WorkoutDay(
-                id = "day_upper",
-                dayTitle = "Day 4: Upper Body Sculpt & Arms",
-                focusArea = "Arms, Delts & Upper Symmetry",
-                exercises = listOf(
-                    Exercise("ex_db_shoulder", "Dumbbell Shoulder Press", "Shoulders", 3, repRange, restSec, 16f, "Press overhead with controlled tempo."),
-                    Exercise("ex_chest_fly", "Cable Chest Flys", "Chest", 3, "12-15", 45, 12f, "Imagine hugging a tree, squeeze inner chest."),
-                    Exercise("ex_hammer_curl", "Dumbbell Hammer Curls", "Brachialis & Forearms", 3, "10-12", 45, 12f, "Palms facing each other, control the eccentric descent."),
-                    Exercise("ex_skull_crush", "EZ Bar Skullcrushers", "Triceps", 3, "10-12", 45, 18f, "Lower bar to forehead level with upper arms steady."),
-                    Exercise("ex_plank", "Weighted Core Plank", "Abs", 3, "45s", 45, 10f, "Maintain flat spine and tense abs as if bracing for a punch.")
-                )
+                id = "day_4_legs_shoulders",
+                dayTitle = "Day 4: Legs & Shoulders (Repeat) + Stretching",
+                focusArea = "Quads, Hamstrings, Delts & Mandatory Stretching",
+                exercises = legsShouldersExercises.map { it.copy(id = "${it.id}_d4") }
+            ),
+            WorkoutDay(
+                id = "day_5_chest_triceps",
+                dayTitle = "Day 5: Chest & Triceps (Repeat) + Stretching",
+                focusArea = "Chest Hypertrophy, Triceps & Mandatory Stretching",
+                exercises = chestTricepsExercises.map { it.copy(id = "${it.id}_d5") }
+            ),
+            WorkoutDay(
+                id = "day_6_back_biceps",
+                dayTitle = "Day 6: Back & Biceps (Repeat) + Stretching",
+                focusArea = "Lats, Mid-Back, Biceps & Mandatory Stretching",
+                exercises = backBicepsExercises.map { it.copy(id = "${it.id}_d6") }
             )
         )
     }
