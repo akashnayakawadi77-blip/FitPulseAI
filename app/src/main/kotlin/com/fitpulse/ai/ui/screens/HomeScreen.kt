@@ -44,6 +44,7 @@ fun HomeScreen(
     val dailyScore by repository.dailyScore.collectAsState()
     val dailyTargets by repository.dailyTargets.collectAsState()
     val workoutDays by repository.workoutDays.collectAsState()
+    val workoutSessions by repository.workoutSessions.collectAsState()
     val selectedDayIndex by repository.selectedDayIndex.collectAsState()
     val heartRateLogs by repository.heartRateLogs.collectAsState()
     val stepTrackingEnabled by repository.stepTrackingEnabled.collectAsState()
@@ -138,10 +139,18 @@ fun HomeScreen(
                 }
             }
 
-            // Hero Readiness & Fitness Score Card
+            // Gym Journey Tracker Card (Started 20 days ago, auto-increments daily)
             item {
+                val gymDay = remember(userProfile.gymStartDateMillis) { repository.getGymJourneyDays() }
+                val gymPhase = remember(gymDay) { repository.getGymPhaseLabel(gymDay) }
+                val weeklySessions = remember(workoutSessions) { repository.getWeeklySessionsCount() }
+                val nextMilestone = (((gymDay - 1) / 30) + 1) * 30
+                val milestoneProgress = (gymDay.toFloat() / nextMilestone.toFloat()).coerceIn(0f, 1f)
+
                 GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onStartWorkout() },
                     accentGlow = NeonGreen,
                     borderColor = NeonGreen.copy(alpha = 0.28f)
                 ) {
@@ -153,7 +162,7 @@ fun HomeScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "DAILY FITNESS SCORE",
+                                    text = "GYM TRACKER",
                                     color = TextSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -162,37 +171,37 @@ fun HomeScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(verticalAlignment = Alignment.Bottom) {
                                     Text(
-                                        text = "${dailyScore.score}",
-                                        fontSize = 48.sp,
+                                        text = "Day $gymDay",
+                                        fontSize = 42.sp,
                                         fontWeight = FontWeight.Black,
                                         color = TextPrimary,
-                                        lineHeight = 48.sp
+                                        lineHeight = 42.sp
                                     )
                                     Text(
-                                        text = " / 100",
+                                        text = " / $nextMilestone",
                                         fontSize = 15.sp,
                                         color = TextSecondary,
-                                        modifier = Modifier.padding(bottom = 8.dp)
+                                        modifier = Modifier.padding(bottom = 6.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = dailyScore.status,
+                                    text = gymPhase,
                                     color = NeonGreen,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Recovery, workouts, water & meals",
+                                    text = "Tap to log today's gym session",
                                     color = TextSecondary,
                                     fontSize = 10.sp
                                 )
                             }
 
                             AnimatedCircularScoreRing(
-                                progress = dailyScore.score / 100f,
-                                scoreText = "${dailyScore.score}%",
-                                subText = "SCORE",
+                                progress = milestoneProgress,
+                                scoreText = "$gymDay d",
+                                subText = "STREAK",
                                 size = 96.dp,
                                 strokeWidth = 10.dp
                             )
@@ -204,8 +213,18 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            ScorePill("Recovery", "${dailyScore.recoveryContribution}%", NeonGreen, Modifier.weight(1f))
-                            ScorePill("Consistency", "${dailyScore.consistencyContribution}%", ElectricCyan, Modifier.weight(1f))
+                            ScorePill(
+                                label = "This Week",
+                                value = "$weeklySessions/${userProfile.daysPerWeek}",
+                                color = NeonGreen,
+                                modifier = Modifier.weight(1f)
+                            )
+                            ScorePill(
+                                label = "Sessions",
+                                value = "${workoutSessions.size}",
+                                color = ElectricCyan,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -456,51 +475,6 @@ fun HomeScreen(
                                 fontSize = 12.sp
                             )
                         }
-                    }
-                }
-            }
-
-            // AI Coach Insight Card
-            item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    accentGlow = ElectricViolet,
-                    borderColor = ElectricViolet.copy(alpha = 0.25f)
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .background(ElectricCyan.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text("AI Coach Brief", fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 14.sp)
-                                    Text("Adaptive daily guidance", color = TextSecondary, fontSize = 11.sp)
-                                }
-                            }
-                            TextButton(onClick = onConsultCoach) {
-                                Text("Open Coach →", color = ElectricCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = "“Recovery is at ${dailyScore.recoveryContribution}%. Aim for clean progressive overload today and hit ${dailyTargets.targetProteinGrams}g protein.”",
-                            color = Color(0xFFCBD5E1),
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
-                        )
                     }
                 }
             }

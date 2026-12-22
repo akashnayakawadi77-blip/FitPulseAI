@@ -541,6 +541,31 @@ class FitnessRepository(private val context: Context? = null) {
         recalculateMetrics()
     }
 
+    fun getGymJourneyDays(): Int {
+        val dayMs = 24L * 60L * 60L * 1000L
+        val start = _userProfile.value.gymStartDateMillis
+        val diffDays = ((System.currentTimeMillis() - start) / dayMs).toInt()
+        return (diffDays + 1).coerceAtLeast(1)
+    }
+
+    fun getGymPhaseLabel(days: Int = getGymJourneyDays()): String = when {
+        days <= 14 -> "Phase 1 • Foundation & Form"
+        days <= 30 -> "Phase 2 • Habit & Progressive Overload"
+        days <= 60 -> "Phase 3 • Strength & Hypertrophy"
+        else -> "Phase 4 • Athlete Momentum"
+    }
+
+    fun getWeeklySessionsCount(): Int = countSessionsThisWeek()
+
+    fun setGymJourneyDays(days: Int) {
+        val safeDays = days.coerceIn(1, 3650)
+        val dayMs = 24L * 60L * 60L * 1000L
+        val newStart = System.currentTimeMillis() - ((safeDays - 1).toLong() * dayMs)
+        val updated = _userProfile.value.copy(gymStartDateMillis = newStart)
+        _userProfile.value = updated
+        db?.saveUserProfile(updated)
+    }
+
     private fun persistTodayStepHistory(dateKey: String, steps: Int) {
         val targets = _dailyTargets.value
         db?.upsertDailyStepRecord(
