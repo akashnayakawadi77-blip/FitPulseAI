@@ -68,6 +68,11 @@ class FitnessRepository(private val context: Context? = null) {
     private val _dailyStepHistory = MutableStateFlow<List<DailyStepRecord>>(emptyList())
     val dailyStepHistory: StateFlow<List<DailyStepRecord>> = _dailyStepHistory.asStateFlow()
 
+    private val _stepTrackingEnabled = MutableStateFlow(true)
+    val stepTrackingEnabled: StateFlow<Boolean> = _stepTrackingEnabled.asStateFlow()
+
+    private var lastStepsDateKey: String = LocalDatabase.todayDateKey()
+
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
 
@@ -482,19 +487,33 @@ class FitnessRepository(private val context: Context? = null) {
         persistTodayStepHistory(today, updated)
     }
 
+    fun updateStepTrackingStatus(enabled: Boolean) {
+        _stepTrackingEnabled.value = enabled
+    }
+
     fun updateDeviceSteps(steps: Int) {
         val today = LocalDatabase.todayDateKey()
-        if (steps >= _dailySteps.value) {
-            _dailySteps.value = steps
-            db?.saveDailySteps(today, steps)
+        val isNewDay = today != lastStepsDateKey
+        if (isNewDay || steps >= _dailySteps.value) {
+            lastStepsDateKey = today
+            _dailySteps.value = steps.coerceAtLeast(0)
+            db?.saveDailySteps(today, _dailySteps.value)
+            db?.saveLastActiveDate(today)
             recalculateMetrics()
-            persistTodayStepHistory(today, steps)
+            persistTodayStepHistory(today, _dailySteps.value)
         }
     }
 
     fun refreshStepsFromDb() {
         val today = LocalDatabase.todayDateKey()
-        _dailySteps.value = db?.loadDailySteps(today) ?: _dailySteps.value
+        val isNewDay = today != lastStepsDateKey
+        lastStepsDateKey = today
+        val savedToday = db?.loadDailySteps(today)
+        _dailySteps.value = when {
+            savedToday != null -> savedToday
+            isNewDay -> 0
+            else -> _dailySteps.value
+        }
         _dailyStepHistory.value = db?.loadDailyStepHistory().orEmpty()
         recalculateMetrics()
     }

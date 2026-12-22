@@ -46,8 +46,20 @@ fun HomeScreen(
     val workoutDays by repository.workoutDays.collectAsState()
     val selectedDayIndex by repository.selectedDayIndex.collectAsState()
     val heartRateLogs by repository.heartRateLogs.collectAsState()
+    val stepTrackingEnabled by repository.stepTrackingEnabled.collectAsState()
     val currentDay = workoutDays.getOrNull(selectedDayIndex)
     var showCardioDialog by remember { mutableStateOf(false) }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val activityPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        repository.updateStepTrackingStatus(granted)
+        if (granted) {
+            com.fitpulse.ai.data.StepCounterManager.scheduleBackgroundSync(context)
+            com.fitpulse.ai.data.StepCounterManager.triggerImmediateSync(context)
+        }
+    }
 
     Box(
         modifier = modifier
@@ -341,14 +353,24 @@ fun HomeScreen(
                         )
                         TargetCard(
                             icon = Icons.AutoMirrored.Filled.DirectionsWalk,
-                            label = "Steps (${dailyTargets.stepCaloriesBurned} kcal)",
+                            label = if (stepTrackingEnabled) "Steps (${dailyTargets.stepCaloriesBurned} kcal)" else "Enable Step Tracking",
                             current = "${dailyTargets.loggedSteps}",
-                            target = "/ ${dailyTargets.targetSteps} • ${String.format("%.1f", dailyTargets.stepDistanceKm)} km",
-                            color = ElectricViolet,
+                            target = if (stepTrackingEnabled) {
+                                "/ ${dailyTargets.targetSteps} • ${String.format("%.1f", dailyTargets.stepDistanceKm)} km"
+                            } else {
+                                "Tap to allow Physical Activity"
+                            },
+                            color = if (stepTrackingEnabled) ElectricViolet else EnergeticAmber,
                             progress = dailyTargets.loggedSteps.toFloat() / dailyTargets.targetSteps.coerceAtLeast(1).toFloat(),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { showCardioDialog = true }
+                                .clickable {
+                                    if (stepTrackingEnabled) {
+                                        showCardioDialog = true
+                                    } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                        activityPermLauncher.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
+                                    }
+                                }
                         )
                     }
                 }

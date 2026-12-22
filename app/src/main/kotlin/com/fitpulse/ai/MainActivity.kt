@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
     private val activityRecognitionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        repository.updateStepTrackingStatus(granted)
         if (granted) {
             StepCounterManager.scheduleBackgroundSync(applicationContext)
             StepCounterManager.triggerImmediateSync(applicationContext)
@@ -40,15 +41,13 @@ class MainActivity : ComponentActivity() {
             repository.updateDeviceSteps(steps)
         }
 
+        val hasPermission = StepCounterManager.hasActivityPermission(this)
+        repository.updateStepTrackingStatus(hasPermission)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACTIVITY_RECOGNITION
-            ) == PackageManager.PERMISSION_GRANTED
-            if (granted) {
+            if (hasPermission) {
                 StepCounterManager.scheduleBackgroundSync(applicationContext)
                 StepCounterManager.triggerImmediateSync(applicationContext)
-            } else if (stepCounterManager?.isSensorAvailable == true) {
+            } else {
                 activityRecognitionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
             }
         } else {
@@ -72,7 +71,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         repository.refreshStepsFromDb()
-        if (StepCounterManager.hasActivityPermission(this)) {
+        val hasPermission = StepCounterManager.hasActivityPermission(this)
+        repository.updateStepTrackingStatus(hasPermission)
+        if (hasPermission) {
             StepCounterManager.scheduleBackgroundSync(applicationContext)
             stepCounterManager?.start()
         }
