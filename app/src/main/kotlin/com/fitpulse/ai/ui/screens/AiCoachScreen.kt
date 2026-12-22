@@ -93,13 +93,13 @@ fun AiCoachScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "AI Fitness Coach",
+                    text = "Gloria • AI Coach",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Black,
                     color = TextPrimary
                 )
                 Text(
-                    text = if (userProfile.geminiApiKey.isNotBlank()) "Powered by Gemini 2.0 Flash" else "Powered by Smart AI Engine",
+                    text = if (userProfile.geminiApiKey.isNotBlank()) "Gloria (Gemini AI Connected)" else "Gloria • Smart Fitness & Diet Coach",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (userProfile.geminiApiKey.isNotBlank()) ElectricCyan else NeonGreen
                 )
@@ -227,7 +227,7 @@ fun AiCoachScreen(
 
             // Chat Messages Header
             item {
-                Text("Coach Consultation", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Ask Gloria", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
 
             // Chat Bubbles
@@ -285,7 +285,7 @@ fun AiCoachScreen(
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Coach is thinking...", color = ElectricCyan, fontSize = 12.sp)
+                            Text("Gloria is thinking...", color = ElectricCyan, fontSize = 12.sp)
                         }
                     }
                 }
@@ -309,7 +309,7 @@ fun AiCoachScreen(
                 OutlinedTextField(
                     value = userQuestion,
                     onValueChange = { userQuestion = it },
-                    placeholder = { Text("Ask your coach anything...", color = TextSecondary, fontSize = 13.sp) },
+                    placeholder = { Text("Ask Gloria anything...", color = TextSecondary, fontSize = 13.sp) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(24.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

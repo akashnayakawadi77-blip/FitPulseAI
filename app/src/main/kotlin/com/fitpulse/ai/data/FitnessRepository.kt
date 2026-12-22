@@ -141,7 +141,7 @@ class FitnessRepository(private val context: Context? = null) {
                 AiChatMessage(
                     id = "welcome_msg",
                     isUser = false,
-                    message = "👋 Hello ${profile.name}! I am your AI Fitness Coach. I can design personalized workout splits, track muscle recovery, and provide instant form tips. Let's crush your goals!"
+                    message = "👋 Hi ${profile.name}! I'm Gloria, your personal AI Fitness Coach. Ask me anything about your 6-day gym split, stretching, eggs & protein milk diet, steps, or heart rate!"
                 )
             )
             _chatMessages.value = welcome
@@ -685,7 +685,7 @@ class FitnessRepository(private val context: Context? = null) {
             AiChatMessage(
                 id = "welcome_${UUID.randomUUID()}",
                 isUser = false,
-                message = "👋 Chat cleared! Ask me anything about workouts, Indian diet plans, form tips, or recovery."
+                message = "👋 Chat cleared! I'm Gloria — ask me anything about your 6-day gym workouts, stretching, diet, or recovery."
             )
         )
         _chatMessages.value = welcome

@@ -44,16 +44,16 @@ class AiCoachService {
         if (profile.geminiApiKey.isNotBlank()) {
             try {
                 val prompt = """
-                    You are an elite, encouraging certified Personal Fitness Coach and Sports Nutritionist named FitPulse AI.
-                    The user's profile:
-                    - Age: ${profile.age}, Weight: ${profile.weightKg}kg, Height: ${profile.heightCm}cm
+                    You are Gloria, a warm, knowledgeable, certified Personal Fitness Coach and Sports Nutritionist.
+                    User profile:
+                    - Name: ${profile.name}, Age: ${profile.age}, Weight: ${profile.weightKg}kg, Height: ${profile.heightCm}cm
                     - Primary Goal: ${profile.fitnessGoal.displayName}
                     - Fitness Level: ${profile.fitnessLevel.displayName}
-                    - Equipment: ${profile.workoutEnvironment.displayName}
+                    - Schedule: ${profile.daysPerWeek} days/week (${profile.workoutEnvironment.displayName})
                     
                     User question: "$question"
                     
-                    Provide a concise, practical, motivating answer in 2-4 punchy paragraphs with bullet points for key tips.
+                    Answer the exact question directly in 2-3 clear, practical paragraphs with bullet points. Be specific and encouraging.
                 """.trimIndent()
 
                 val responseJson = callGeminiApi(profile.geminiApiKey, prompt)
@@ -64,7 +64,7 @@ class AiCoachService {
             }
         }
 
-        // Offline smart response
+        // Question-aware smart offline coach response from Gloria
         generateSmartAdvice(question, profile)
     }
 
@@ -145,8 +145,7 @@ class AiCoachService {
     }
 
     private fun callGeminiApi(apiKey: String, promptText: String): String {
-        // Modern supported endpoint: Gemini 2.0 Flash with automatic fallback
-        val modelName = "gemini-2.0-flash"
+        val modelName = "gemini-2.5-flash"
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=$apiKey"
         val requestBodyJson = buildJsonObject {
             putJsonArray("contents") {
@@ -167,8 +166,8 @@ class AiCoachService {
 
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                // Fallback attempt to gemini-1.5-flash-latest
-                val fallbackUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=$apiKey"
+                // Fallback attempt to gemini-2.0-flash
+                val fallbackUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey"
                 val fbRequest = Request.Builder()
                     .url(fallbackUrl)
                     .post(requestBodyJson.toRequestBody("application/json".toMediaType()))
@@ -537,22 +536,50 @@ class AiCoachService {
     }
 
     private fun generateSmartAdvice(question: String, profile: UserProfile): String {
-        val q = question.lowercase()
+        val q = question.lowercase().trim()
+        val proteinTarget = (profile.weightKg * 1.8f).toInt().coerceAtLeast(120)
         return when {
-            q.contains("protein") || q.contains("diet") || q.contains("food") -> {
-                "💡 **Nutrition Coach Tip:** Aim for approximately **${(profile.weightKg * 2.0).toInt()}g of daily protein** spread across 3-4 meals to optimize muscle protein synthesis. Combine lean meats, eggs, fish, Greek yogurt, or plant proteins with complex carbs around your workout window."
+            q.contains("who are you") || q.contains("your name") || q.contains("hi") && q.length <= 12 || q.contains("hello") && q.length <= 15 -> {
+                "Hi ${profile.name}! I'm **Gloria**, your personal AI Fitness & Nutrition Coach.\n\nAsk me anything about your 6-day gym split (Legs & Shoulders, Chest & Triceps, Back & Biceps), form & stretching, eggs & protein milk diet, steps, or heart rate!"
             }
-            q.contains("bench") || q.contains("chest") -> {
-                "🏋️ **Bench Press Mastery:**\n1. Plant feet firmly on the floor and retract your shoulder blades.\n2. Keep elbows tucked at roughly 45-75 degrees (avoid flaring to 90).\n3. Lower with control (2-second negative) and drive up explosively pushing through your heels."
+            q.contains("squat") || q.contains("lower back") || q.contains("back pain") || q.contains("knee") -> {
+                "**Gloria's Squat & Lower Back Guide:**\n• **Brace before descending:** Take a deep breath into your belly (not chest) and tighten your abs like bracing for a punch.\n• **Track knees over toes:** Push your knees slightly outward so they align with your 2nd/3rd toe.\n• **Neutral spine:** Keep your chest proud and avoid rounding your lower back at the bottom ('butt wink').\n• **Finish with stretching:** Never skip your hip-flexor, hamstring, and quad stretches after Legs & Shoulders day!"
             }
-            q.contains("fat loss") || q.contains("cut") || q.contains("lose weight") -> {
-                "🔥 **Fat Loss Protocol:**\n- Maintain a modest 300-500 calorie deficit.\n- Keep protein high (${(profile.weightKg * 2.2).toInt()}g) to preserve muscle mass.\n- Walk 8,000-10,000 steps daily as low-fatigue NEAT (Non-Exercise Activity Thermogenesis).\n- Lift heavy compound weights to signal your body to retain muscle."
+            q.contains("leg") || q.contains("quad") || q.contains("hamstring") || q.contains("calf") || q.contains("calves") -> {
+                "**Gloria's Leg Day Tips (Day 1 & Day 4):**\n• Warm up with 5 minutes of brisk walking + bodyweight squats before loading the barbell.\n• Control the lowering (eccentric) phase for 2–3 seconds on Squats, Leg Press, and RDLs.\n• For calves, pause 2 seconds at the bottom stretch so the Achilles doesn't bounce the weight.\n• Always complete your mandatory quad, hamstring, and calf stretches at the end."
             }
-            q.contains("sore") || q.contains("recovery") || q.contains("rest") -> {
-                "💤 **Muscle Recovery Essentials:**\n- Prioritize 7-8.5 hours of quality sleep—that's when human growth hormone peaks.\n- Drink at least ${((profile.weightKg * 35) / 1000).toInt()}L of water daily.\n- Light active recovery (e.g. 20-minute walk or gentle stretching) boosts blood circulation and reduces DOMS (delayed onset muscle soreness)."
+            q.contains("shoulder") || q.contains("delt") || q.contains("lateral") || q.contains("overhead") -> {
+                "**Gloria's Shoulder Tips:**\n• On **Overhead Press**, squeeze your glutes and abs so your lower back doesn't arch.\n• On **Lateral Raises**, use a lighter weight with strict control—lead with your elbows and stop at shoulder height.\n• Cross-body shoulder stretches after your session keep your rotator cuff healthy."
+            }
+            q.contains("chest") || q.contains("bench") || q.contains("tricep") -> {
+                "**Gloria's Chest & Triceps Tips (Day 2 & Day 5):**\n• **Bench & Incline Press:** Pull your shoulder blades back and down into the bench and keep elbows tucked ~45°.\n• **Cable Flys:** Keep a slight bend in your elbows and squeeze your inner chest at the center.\n• **Triceps:** Keep your upper arms locked in place on pushdowns and skullcrushers, then finish with overhead tricep & chest doorway stretches."
+            }
+            q.contains("back") || q.contains("lat") || q.contains("bicep") || q.contains("row") || q.contains("pull") -> {
+                "**Gloria's Back & Biceps Tips (Day 3 & Day 6):**\n• Think of your hands as **hooks** and pull with your elbows on Lat Pulldowns and Rows.\n• Pause for 1 second at peak contraction when squeezing your shoulder blades together.\n• On **Bicep Curls**, keep your elbows pinned to your sides—no swinging—and finish with a dead hang / bicep wall stretch."
+            }
+            q.contains("stretch") || q.contains("mobility") || q.contains("warm") || q.contains("flexibility") -> {
+                "**Gloria's Mandatory Stretching Routine:**\n• Hold each stretch for **30–45 seconds** without bouncing while breathing slowly.\n• **Legs & Shoulders:** Standing quad stretch, seated hamstring stretch, calf wall stretch, and cross-body shoulder stretch.\n• **Chest & Triceps:** Doorway pec stretch + overhead tricep stretch.\n• **Back & Biceps:** Dead hang or child's pose for lats + palms-away wall stretch for biceps."
+            }
+            q.contains("egg") || q.contains("milk") || q.contains("rice") || q.contains("protein") || q.contains("diet") || q.contains("meal") || q.contains("eat") || q.contains("food") || q.contains("nutrition") -> {
+                "**Gloria's Nutrition Breakdown:**\nYour current daily schedule gives you roughly **1,750 kcal & ~124g protein** from:\n• **Morning (by 9 AM):** 6 boiled eggs (~36g protein)\n• **11:30 AM & 3:30 PM:** Two 250 ml servings of low-fat protein milk (~36g protein total)\n• **1:45 PM:** Homemade lunch (~24g protein)\n• **Evening:** 4-egg boiled omelette + 50g rice (~28g protein)\n\nTarget **${proteinTarget}g protein/day** if you want extra muscle recovery—adding a scoop of curd/paneer or 50g extra dal at lunch easily bridges any gap."
+            }
+            q.contains("water") || q.contains("hydrat") || q.contains("drink") -> {
+                "**Gloria's Hydration Guide:**\n• Your **3–4 L daily target (3,500 ml)** is ideal for a 6-day gym split.\n• Drink 500 ml right after waking up, 500–750 ml during your gym session, and sip steadily through the afternoon."
+            }
+            q.contains("step") || q.contains("walk") || q.contains("jog") || q.contains("cardio") || q.contains("heart") || q.contains("bpm") -> {
+                "**Gloria's Cardio & Heart Rate Guide:**\n• Aim for **7,000–10,000 daily steps** at a comfortable pace (≤ 6 km/h) for fat burn and active recovery.\n• **Heart Rate Zones:** Fat Burn is roughly **60–70% of max HR** (`220 - age`), while Cardio is **70–85%**."
+            }
+            q.contains("fat loss") || q.contains("cut") || q.contains("lose weight") || q.contains("belly") -> {
+                "**Gloria's Fat Loss Protocol:**\n• Stay consistent with your **6-day lifting split** to keep muscle while burning fat.\n• Keep protein high (**120–140g/day**) from your eggs, protein milk, and homemade meals.\n• Hit **8,000+ daily steps** and **3–4 L water**—fat loss comes from steady daily habits, not crash dieting."
+            }
+            q.contains("muscle") || q.contains("gain") || q.contains("bulk") || q.contains("strength") || q.contains("weight") -> {
+                "**Gloria's Muscle & Strength Tips:**\n• Focus on **progressive overload**: once you hit the top of your rep range cleanly on all sets, increase weight by 1.25–2.5 kg next session.\n• Eat your post-gym **4-egg omelette + rice** within 1–2 hours of training and aim for **7–8 hours of sleep**."
+            }
+            q.contains("sore") || q.contains("recovery") || q.contains("rest") || q.contains("sleep") || q.contains("tired") -> {
+                "**Gloria's Recovery Advice:**\n• Muscle grows during rest, not during the workout—aim for **7–8 hours of sleep** nightly.\n• Keep drinking **3–4 L water** and don't skip your mandatory post-workout stretches to reduce soreness (DOMS)."
             }
             else -> {
-                "💪 **FitPulse Coach Advice:** For your goal of **${profile.fitnessGoal.displayName}**, consistency and progressive overload are your best friends. Track every set, add 1 rep or 1-2kg each week, and ensure your sleep and protein targets are met. You have got this!"
+                "**Gloria's Coaching Note on “$question”:**\n• For your **6-day gym split** and **${profile.fitnessGoal.displayName}** goal, focus on clean form, controlled reps (2s down, 1s up), and completing your mandatory stretches after every session.\n• Keep hitting your **5 daily meals** (6 eggs, protein milk, homemade lunch, omelette + rice) and **3–4 L water**.\n\n*Tip: Tap the Key icon at the top right to add a free Gemini API key if you also want live cloud AI answers for any custom topic!*"
             }
         }
     }
