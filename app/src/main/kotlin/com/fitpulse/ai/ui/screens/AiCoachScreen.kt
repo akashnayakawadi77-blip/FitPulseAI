@@ -48,10 +48,10 @@ fun AiCoachScreen(
     var showApiKeyDialog by remember { mutableStateOf(false) }
 
     val quickQuestions = listOf(
-        "Upper chest hypertrophy exercises?",
-        "Daily protein target for muscle gain?",
-        "How to avoid lower back pain in squats?",
-        "Effective 30-min fat loss workout?"
+        "Nutrition facts in 100g paneer",
+        "Calories & protein in 150g chicken breast",
+        "Best pre-workout & post-workout meal?",
+        "How many daily calories & protein do I need?"
     )
 
     // Auto-scroll to newest message or typing indicator
@@ -93,13 +93,13 @@ fun AiCoachScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Gloria • AI Coach",
+                    text = "Gloria • Certified Dietitian",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Black,
                     color = TextPrimary
                 )
                 Text(
-                    text = if (userProfile.geminiApiKey.isNotBlank()) "Gloria (Gemini AI Connected)" else "Gloria • Smart Fitness & Diet Coach",
+                    text = if (userProfile.geminiApiKey.isNotBlank()) "Worldwide Nutrition + Gemini AI" else "Worldwide OpenFoodFacts Nutrition Access",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (userProfile.geminiApiKey.isNotBlank()) ElectricCyan else NeonGreen
                 )

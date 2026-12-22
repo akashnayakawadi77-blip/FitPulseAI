@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 class AiCoachService {
 
@@ -41,19 +42,52 @@ class AiCoachService {
         }
 
     suspend fun askCoach(question: String, profile: UserProfile): String = withContext(Dispatchers.IO) {
+        val (foodQuery, requestedGrams) = extractFoodQueryAndQuantity(question)
+        val localFoodMatch = findWholeFoodMatch(foodQuery ?: question)
+        val worldwideMatches = if (foodQuery != null && isNutritionFactQuery(question)) {
+            OpenFoodFactsService.searchWorldwideNutrition(foodQuery, limit = 3)
+        } else {
+            emptyList()
+        }
+
+        val liveFactsContext = buildString {
+            if (localFoodMatch != null) {
+                val scale = (requestedGrams ?: 100f) / 100f
+                appendLine(
+                    "Reference Whole Food (${localFoodMatch.name}, per ${requestedGrams?.toInt() ?: 100}g/ml): " +
+                        "${(localFoodMatch.caloriesPer100g * scale).toInt()} kcal, " +
+                        "Protein ${String.format("%.1f", localFoodMatch.proteinPer100g * scale)}g, " +
+                        "Carbs ${String.format("%.1f", localFoodMatch.carbsPer100g * scale)}g, " +
+                        "Fat ${String.format("%.1f", localFoodMatch.fatPer100g * scale)}g."
+                )
+            }
+            if (worldwideMatches.isNotEmpty()) {
+                appendLine("Worldwide OpenFoodFacts Live Matches (per 100g/ml):")
+                worldwideMatches.forEach { item ->
+                    val brandSuffix = if (item.brand.isNotBlank()) " (${item.brand})" else ""
+                    appendLine(
+                        "- ${item.name}$brandSuffix: ${item.caloriesPer100g} kcal | " +
+                            "P: ${String.format("%.1f", item.proteinPer100g)}g | " +
+                            "C: ${String.format("%.1f", item.carbsPer100g)}g | " +
+                            "F: ${String.format("%.1f", item.fatPer100g)}g"
+                    )
+                }
+            }
+        }
+
         if (profile.geminiApiKey.isNotBlank()) {
             try {
                 val prompt = """
-                    You are Gloria, a warm, knowledgeable, certified Personal Fitness Coach and Sports Nutritionist.
+                    You are Gloria, a Certified Registered Dietitian (RD), Clinical Sports Nutritionist, and Fitness Coach.
                     User profile:
                     - Name: ${profile.name}, Age: ${profile.age}, Weight: ${profile.weightKg}kg, Height: ${profile.heightCm}cm
                     - Primary Goal: ${profile.fitnessGoal.displayName}
                     - Fitness Level: ${profile.fitnessLevel.displayName}
-                    - Schedule: ${profile.daysPerWeek} days/week (${profile.workoutEnvironment.displayName})
-                    
+                    - Gym Schedule: ${profile.daysPerWeek} days/week (${profile.workoutEnvironment.displayName})
+                    ${if (liveFactsContext.isNotBlank()) "\nVerified Worldwide Nutrition Data:\n$liveFactsContext" else ""}
                     User question: "$question"
                     
-                    Answer the exact question directly in 2-3 clear, practical paragraphs with bullet points. Be specific and encouraging.
+                    Answer directly as a professional dietitian & coach: give exact numbers/macros when asked about foods, explain the clinical reasoning, and give practical portion & timing advice.
                 """.trimIndent()
 
                 val responseJson = callGeminiApi(profile.geminiApiKey, prompt)
@@ -64,8 +98,15 @@ class AiCoachService {
             }
         }
 
-        // Question-aware smart offline coach response from Gloria
-        generateSmartAdvice(question, profile)
+        // Professional Dietitian response powered by Worldwide OpenFoodFacts + Clinical Nutrition Engine
+        generateDietitianResponse(
+            question = question,
+            profile = profile,
+            foodQuery = foodQuery,
+            requestedGrams = requestedGrams,
+            localFoodMatch = localFoodMatch,
+            worldwideMatches = worldwideMatches
+        )
     }
 
     suspend fun analyzeMealPhoto(imageBytes: ByteArray, apiKey: String): MealScanResult = withContext(Dispatchers.IO) {
@@ -535,51 +576,186 @@ class AiCoachService {
         )
     }
 
-    private fun generateSmartAdvice(question: String, profile: UserProfile): String {
+    internal fun isNutritionFactQuery(question: String): Boolean {
+        val q = question.lowercase()
+        val nutritionKeywords = listOf(
+            "calorie", "kcal", "protein", "carb", "fat", "macro", "nutrition", "nutrients",
+            "fiber", "sugar", "vitamin", "mineral", "healthy", "good for", "bad for",
+            "can i eat", "should i eat", "how much", "facts", "benefit", "grams", "gm", "ml"
+        )
+        return nutritionKeywords.any { q.contains(it) } || extractFoodQueryAndQuantity(question).first != null
+    }
+
+    internal fun extractFoodQueryAndQuantity(question: String): Pair<String?, Float?> {
         val q = question.lowercase().trim()
-        val proteinTarget = (profile.weightKg * 1.8f).toInt().coerceAtLeast(120)
+        val qtyRegex = Regex("""(\d+(?:\.\d+)?)\s*(g|gm|grams|gram|ml|kg)\b""")
+        val qtyMatch = qtyRegex.find(q)
+        val grams = qtyMatch?.let { m ->
+            val num = m.groupValues[1].toFloatOrNull() ?: 100f
+            val unit = m.groupValues[2]
+            if (unit == "kg") num * 1000f else num
+        }
+
+        var cleaned = q
+            .replace(qtyRegex, " ")
+            .replace(Regex("""[?!.,'"]"""), " ")
+
+        val stopPhrases = listOf(
+            "how many calories in", "how much protein in", "how much carbs in", "how much fat in",
+            "what are the nutrition facts of", "nutrition facts of", "nutrition facts for",
+            "nutrition facts", "nutrition in", "macros in", "macros for", "calories in",
+            "calories of", "protein in", "nutrition", "facts",
+            "tell me about", "is it good to eat", "can i eat", "should i eat", "what about",
+            "how many", "how much", "what is the", "what is", "per 100g", "per 100ml",
+            "good for fat loss", "good for muscle", "for muscle gain", "for weight loss",
+            "daily", "per day", "and", "with", "the", "of", "in", "for", "a", "an", "is", "are"
+        )
+        stopPhrases.forEach { phrase ->
+            cleaned = cleaned.replace(Regex("""\b${Regex.escape(phrase)}\b"""), " ")
+        }
+        cleaned = cleaned.replace(Regex("""\s+"""), " ").trim()
+        val query = cleaned.takeIf { it.length >= 2 }
+        return query to grams
+    }
+
+    internal fun findWholeFoodMatch(query: String): WorldwideNutritionFact? {
+        val q = query.lowercase()
+        val wholeFoods = listOf(
+            WorldwideNutritionFact("Boiled Whole Egg", "Whole Food (per 100g ~2 eggs)", 155, 13.0, 1.1, 11.0, 0.0, 1.1, "100g (~2 eggs)"),
+            WorldwideNutritionFact("Egg White", "Whole Food", 52, 11.0, 0.7, 0.2, 0.0, 0.7, "100g (~3 whites)"),
+            WorldwideNutritionFact("Chicken Breast (Cooked)", "Whole Food", 165, 31.0, 0.0, 3.6, 0.0, 0.0, "100g"),
+            WorldwideNutritionFact("Paneer (Cottage Cheese)", "Indian Dairy", 265, 18.3, 1.2, 20.8, 0.0, 0.5, "100g"),
+            WorldwideNutritionFact("Low-Fat Paneer", "Indian Dairy", 175, 21.0, 3.5, 8.5, 0.0, 0.5, "100g"),
+            WorldwideNutritionFact("Low-Fat Milk / Protein Milk", "Dairy", 60, 7.2, 4.8, 0.8, 0.0, 4.8, "100ml"),
+            WorldwideNutritionFact("Curd / Dahi (Plain)", "Dairy", 61, 3.5, 4.7, 3.3, 0.0, 4.7, "100g"),
+            WorldwideNutritionFact("Greek Yogurt", "Dairy", 87, 10.0, 3.6, 0.4, 0.0, 3.2, "100g"),
+            WorldwideNutritionFact("Whey Protein Powder", "Supplement", 400, 80.0, 6.0, 4.0, 0.0, 3.0, "100g (30g scoop = 24g P)"),
+            WorldwideNutritionFact("Rolled Oats (Dry)", "Whole Grain", 389, 16.9, 66.3, 6.9, 10.6, 0.0, "100g"),
+            WorldwideNutritionFact("Cooked White Rice", "Staple Grain", 130, 2.7, 28.0, 0.3, 0.4, 0.1, "100g"),
+            WorldwideNutritionFact("Cooked Brown Rice", "Whole Grain", 112, 2.6, 23.5, 0.9, 1.8, 0.4, "100g"),
+            WorldwideNutritionFact("Whole Wheat Roti / Chapati", "Indian Bread", 297, 9.6, 56.0, 3.7, 9.2, 1.2, "100g (~3 rotis)"),
+            WorldwideNutritionFact("Dal / Cooked Lentils", "Legume", 116, 9.0, 20.1, 0.4, 7.9, 1.8, "100g"),
+            WorldwideNutritionFact("Soya Chunks (Dry)", "Plant Protein", 345, 52.0, 33.0, 0.5, 13.0, 0.0, "100g"),
+            WorldwideNutritionFact("Tofu (Firm)", "Plant Protein", 144, 15.8, 2.8, 8.7, 2.3, 0.6, "100g"),
+            WorldwideNutritionFact("Fish / Salmon / Rohu", "Lean Seafood", 180, 22.0, 0.0, 9.5, 0.0, 0.0, "100g"),
+            WorldwideNutritionFact("Banana", "Fresh Fruit", 89, 1.1, 22.8, 0.3, 2.6, 12.2, "100g (~1 small)"),
+            WorldwideNutritionFact("Apple", "Fresh Fruit", 52, 0.3, 13.8, 0.2, 2.4, 10.4, "100g"),
+            WorldwideNutritionFact("Avocado", "Healthy Fat", 160, 2.0, 8.5, 14.7, 6.7, 0.7, "100g"),
+            WorldwideNutritionFact("Almonds", "Nuts", 579, 21.2, 21.6, 49.9, 12.5, 4.4, "100g"),
+            WorldwideNutritionFact("Peanut Butter (Natural)", "Nut Butter", 588, 25.0, 20.0, 50.0, 6.0, 9.0, "100g"),
+            WorldwideNutritionFact("Sweet Potato (Boiled)", "Complex Carb", 76, 1.4, 17.7, 0.1, 2.5, 5.7, "100g"),
+            WorldwideNutritionFact("Broccoli", "Vegetable", 34, 2.8, 6.6, 0.4, 2.6, 1.7, "100g"),
+            WorldwideNutritionFact("Desi Ghee / Olive Oil", "Cooking Fat", 890, 0.0, 0.0, 99.8, 0.0, 0.0, "100g")
+        )
+        return wholeFoods.firstOrNull { item ->
+            val words = item.name.lowercase().split(" ", "/", "(", ")").filter { it.length >= 3 }
+            words.any { w -> q.contains(w) }
+        }
+    }
+
+    private fun generateDietitianResponse(
+        question: String,
+        profile: UserProfile,
+        foodQuery: String?,
+        requestedGrams: Float?,
+        localFoodMatch: WorldwideNutritionFact?,
+        worldwideMatches: List<WorldwideNutritionFact>
+    ): String {
+        val q = question.lowercase().trim()
+        val grams = requestedGrams ?: 100f
+        val scale = grams / 100f
+
+        // 1. If we found live worldwide OpenFoodFacts data or a clinical whole-food match, give exact Dietitian breakdown
+        if (worldwideMatches.isNotEmpty() || localFoodMatch != null) {
+            val sb = StringBuilder()
+            sb.appendLine("🥗 **Gloria (Dietitian) • Nutrition Breakdown**")
+            sb.appendLine()
+
+            if (localFoodMatch != null) {
+                val kcal = (localFoodMatch.caloriesPer100g * scale).roundToInt()
+                val p = localFoodMatch.proteinPer100g * scale
+                val c = localFoodMatch.carbsPer100g * scale
+                val f = localFoodMatch.fatPer100g * scale
+                sb.appendLine("**${localFoodMatch.name}** (for **${grams.toInt()}g/ml**):")
+                sb.appendLine("• Calories: **$kcal kcal**")
+                sb.appendLine("• Protein: **${String.format("%.1f", p)}g** | Carbs: **${String.format("%.1f", c)}g** | Fat: **${String.format("%.1f", f)}g**")
+                localFoodMatch.fiberPer100g?.let { fib ->
+                    if (fib > 0.0) sb.appendLine("• Fiber: **${String.format("%.1f", fib * scale)}g**")
+                }
+                sb.appendLine()
+            }
+
+            if (worldwideMatches.isNotEmpty()) {
+                sb.appendLine("🌍 **Worldwide Food Database (OpenFoodFacts):**")
+                worldwideMatches.take(2).forEach { item ->
+                    val brand = if (item.brand.isNotBlank()) " — *${item.brand}*" else ""
+                    val kcal = (item.caloriesPer100g * scale).roundToInt()
+                    val p = item.proteinPer100g * scale
+                    val c = item.carbsPer100g * scale
+                    val f = item.fatPer100g * scale
+                    sb.appendLine("• **${item.name}**$brand (${grams.toInt()}g): **$kcal kcal** | P: **${String.format("%.1f", p)}g** | C: **${String.format("%.1f", c)}g** | F: **${String.format("%.1f", f)}g**")
+                }
+                sb.appendLine()
+            }
+
+            val ref = localFoodMatch ?: worldwideMatches.first()
+            val verdict = when {
+                ref.proteinPer100g >= 15.0 -> "✅ **Dietitian Verdict:** High-protein food—great for muscle repair after your 6-day gym sessions."
+                (ref.sugarPer100g ?: 0.0) >= 15.0 -> "⚠️ **Dietitian Verdict:** High in simple sugars—keep portions controlled and pair with protein/fiber."
+                (ref.fiberPer100g ?: 0.0) >= 5.0 -> "✅ **Dietitian Verdict:** Rich in dietary fiber—supports digestion, steady energy, and satiety."
+                else -> "ℹ️ **Dietitian Verdict:** Moderate-energy food—fit the portion into your daily **1,750 kcal / 124g protein** budget."
+            }
+            sb.append(verdict)
+            return sb.toString().trim()
+        }
+
+        // 2. Clinical Dietitian & Fitness Consultation by Topic
+        val bmr = (10 * profile.weightKg + 6.25 * profile.heightCm - 5 * profile.age + 5).toInt()
+        val tdee = (bmr * 1.55f).toInt()
+        val targetProtein = (profile.weightKg * 1.8f).toInt().coerceAtLeast(120)
+
         return when {
-            q.contains("who are you") || q.contains("your name") || q.contains("hi") && q.length <= 12 || q.contains("hello") && q.length <= 15 -> {
-                "Hi ${profile.name}! I'm **Gloria**, your personal AI Fitness & Nutrition Coach.\n\nAsk me anything about your 6-day gym split (Legs & Shoulders, Chest & Triceps, Back & Biceps), form & stretching, eggs & protein milk diet, steps, or heart rate!"
+            q.contains("who are you") || q.contains("your name") || (q.contains("hi") && q.length <= 12) || (q.contains("hello") && q.length <= 15) -> {
+                "Hi ${profile.name}! I'm **Gloria**, your Certified Dietitian & Fitness Coach.\n\nI have **live worldwide nutrition database access**—ask me the calories, protein, carbs, or fat of *any* food or brand worldwide (e.g., *“nutrition in 150g paneer”* or *“calories in 100g oats”*), or ask about meal timing, deficiencies, and your 6-day gym split!"
+            }
+            q.contains("bmr") || q.contains("tdee") || q.contains("calorie") && (q.contains("need") || q.contains("daily") || q.contains("my")) -> {
+                "📊 **Gloria's Clinical Calorie & Macro Assessment:**\nBased on your stats (**${profile.weightKg} kg, ${profile.heightCm.toInt()} cm, age ${profile.age}**, training **${profile.daysPerWeek} days/week**):\n• **BMR (Basal Metabolic Rate):** ~$bmr kcal/day\n• **Maintenance (TDEE):** ~$tdee kcal/day\n• **Recommended Protein:** **$targetProtein g/day** (~1.8–2.0 g/kg)\n• Your current **1,750 kcal / 124g protein** plan keeps you lean while fueling muscle recovery."
+            }
+            q.contains("pre") && q.contains("workout") || q.contains("post") && q.contains("workout") || q.contains("before gym") || q.contains("after gym") -> {
+                "⏱️ **Gloria's Pre & Post-Workout Nutrition Timing:**\n• **Pre-Workout (60–90 min before):** Easily digestible carbs + light protein (e.g., **1 banana + black coffee**, or your **3:30 PM 250 ml low-fat protein milk**).\n• **Post-Workout (within 60–90 min after):** Fast protein + carbs to refill glycogen and trigger muscle synthesis—your **4 whole-egg boiled omelette + 50g rice** fits this window well!"
+            }
+            q.contains("vitamin") || q.contains("deficien") || q.contains("b12") || q.contains("iron") || q.contains("calcium") || q.contains("omega") || q.contains("zinc") || q.contains("magnesium") -> {
+                "🩺 **Gloria's Micronutrient & Deficiency Guide:**\n• **Vitamin B12 & D:** Whole eggs and fortified milk help B12; get 15–20 min morning sunlight or check Vitamin D3 levels.\n• **Calcium:** Your two **250 ml protein milk** servings cover a strong portion of daily calcium.\n• **Iron & Magnesium:** Include spinach/green sabzi, soaked almonds, and dal in your 1:45 PM homemade lunch for oxygen transport and cramp prevention."
+            }
+            q.contains("supplement") || q.contains("creatine") || q.contains("whey") || q.contains("bcaa") -> {
+                "💊 **Gloria's Evidence-Based Supplement Advice:**\n• **Creatine Monohydrate (3–5g/day):** Most researched supplement for strength & muscle volume—take anytime daily with your **3–4 L water**.\n• **Whey Protein:** Only needed if you fall short of **${targetProtein}g/day** from eggs, protein milk, and homemade meals.\n• **Skip BCAAs:** Complete proteins (eggs & milk) already contain all essential BCAAs."
+            }
+            q.contains("bloat") || q.contains("digest") || q.contains("gas") || q.contains("constipat") || q.contains("fiber") -> {
+                "🌿 **Gloria's Digestive Health Advice:**\n• High-protein diets (eggs + milk) need **25–30g of dietary fiber/day**—add cucumber/carrot salad and leafy vegetables to your 1:45 PM homemade lunch.\n• Spread your **3–4 L water** evenly across the day rather than chugging it all at once.\n• If milk causes bloating, try **lactose-free protein milk** or **curd/buttermilk**."
+            }
+            q.contains("cholesterol") || q.contains("yolk") || q.contains("how many egg") -> {
+                "🥚 **Gloria's Clinical Note on Whole Eggs:**\n• Eating **6 boiled eggs in the morning + 4 whole eggs in the evening (10/day)** provides ~60g+ complete protein, choline, and Vitamin D.\n• For healthy active lifters, dietary cholesterol has a smaller impact than saturated/trans fat—however, if you ever want to reduce calories or cholesterol, swapping **2–3 evening yolks for egg whites** keeps the protein high while cutting ~110–165 kcal of fat."
             }
             q.contains("squat") || q.contains("lower back") || q.contains("back pain") || q.contains("knee") -> {
-                "**Gloria's Squat & Lower Back Guide:**\n• **Brace before descending:** Take a deep breath into your belly (not chest) and tighten your abs like bracing for a punch.\n• **Track knees over toes:** Push your knees slightly outward so they align with your 2nd/3rd toe.\n• **Neutral spine:** Keep your chest proud and avoid rounding your lower back at the bottom ('butt wink').\n• **Finish with stretching:** Never skip your hip-flexor, hamstring, and quad stretches after Legs & Shoulders day!"
+                "**Gloria's Squat & Lower Back Guide:**\n• **Brace before descending:** Take a deep breath into your belly and tighten your abs.\n• **Track knees over toes:** Push knees slightly outward in line with your toes.\n• **Neutral spine:** Keep chest proud and finish Legs & Shoulders day with quad, hamstring, and calf stretches."
             }
-            q.contains("leg") || q.contains("quad") || q.contains("hamstring") || q.contains("calf") || q.contains("calves") -> {
-                "**Gloria's Leg Day Tips (Day 1 & Day 4):**\n• Warm up with 5 minutes of brisk walking + bodyweight squats before loading the barbell.\n• Control the lowering (eccentric) phase for 2–3 seconds on Squats, Leg Press, and RDLs.\n• For calves, pause 2 seconds at the bottom stretch so the Achilles doesn't bounce the weight.\n• Always complete your mandatory quad, hamstring, and calf stretches at the end."
-            }
-            q.contains("shoulder") || q.contains("delt") || q.contains("lateral") || q.contains("overhead") -> {
-                "**Gloria's Shoulder Tips:**\n• On **Overhead Press**, squeeze your glutes and abs so your lower back doesn't arch.\n• On **Lateral Raises**, use a lighter weight with strict control—lead with your elbows and stop at shoulder height.\n• Cross-body shoulder stretches after your session keep your rotator cuff healthy."
-            }
-            q.contains("chest") || q.contains("bench") || q.contains("tricep") -> {
-                "**Gloria's Chest & Triceps Tips (Day 2 & Day 5):**\n• **Bench & Incline Press:** Pull your shoulder blades back and down into the bench and keep elbows tucked ~45°.\n• **Cable Flys:** Keep a slight bend in your elbows and squeeze your inner chest at the center.\n• **Triceps:** Keep your upper arms locked in place on pushdowns and skullcrushers, then finish with overhead tricep & chest doorway stretches."
-            }
-            q.contains("back") || q.contains("lat") || q.contains("bicep") || q.contains("row") || q.contains("pull") -> {
-                "**Gloria's Back & Biceps Tips (Day 3 & Day 6):**\n• Think of your hands as **hooks** and pull with your elbows on Lat Pulldowns and Rows.\n• Pause for 1 second at peak contraction when squeezing your shoulder blades together.\n• On **Bicep Curls**, keep your elbows pinned to your sides—no swinging—and finish with a dead hang / bicep wall stretch."
-            }
-            q.contains("stretch") || q.contains("mobility") || q.contains("warm") || q.contains("flexibility") -> {
-                "**Gloria's Mandatory Stretching Routine:**\n• Hold each stretch for **30–45 seconds** without bouncing while breathing slowly.\n• **Legs & Shoulders:** Standing quad stretch, seated hamstring stretch, calf wall stretch, and cross-body shoulder stretch.\n• **Chest & Triceps:** Doorway pec stretch + overhead tricep stretch.\n• **Back & Biceps:** Dead hang or child's pose for lats + palms-away wall stretch for biceps."
-            }
-            q.contains("egg") || q.contains("milk") || q.contains("rice") || q.contains("protein") || q.contains("diet") || q.contains("meal") || q.contains("eat") || q.contains("food") || q.contains("nutrition") -> {
-                "**Gloria's Nutrition Breakdown:**\nYour current daily schedule gives you roughly **1,750 kcal & ~124g protein** from:\n• **Morning (by 9 AM):** 6 boiled eggs (~36g protein)\n• **11:30 AM & 3:30 PM:** Two 250 ml servings of low-fat protein milk (~36g protein total)\n• **1:45 PM:** Homemade lunch (~24g protein)\n• **Evening:** 4-egg boiled omelette + 50g rice (~28g protein)\n\nTarget **${proteinTarget}g protein/day** if you want extra muscle recovery—adding a scoop of curd/paneer or 50g extra dal at lunch easily bridges any gap."
+            q.contains("leg") || q.contains("shoulder") || q.contains("chest") || q.contains("tricep") || q.contains("back") || q.contains("bicep") || q.contains("stretch") -> {
+                "**Gloria's 6-Day Gym Split Coaching:**\n• **Day 1 & 4 (Legs & Shoulders):** Focus on full depth on squats/leg press, controlled RDLs, strict lateral raises, and 30–45s quad/hamstring/shoulder stretches.\n• **Day 2 & 5 (Chest & Triceps):** Retract shoulder blades on bench, control 2s negatives, and finish with doorway pec & overhead tricep stretches.\n• **Day 3 & 6 (Back & Biceps):** Pull with elbows on pulldowns/rows, avoid swinging on curls, and finish with a dead-hang lat stretch."
             }
             q.contains("water") || q.contains("hydrat") || q.contains("drink") -> {
-                "**Gloria's Hydration Guide:**\n• Your **3–4 L daily target (3,500 ml)** is ideal for a 6-day gym split.\n• Drink 500 ml right after waking up, 500–750 ml during your gym session, and sip steadily through the afternoon."
+                "💧 **Gloria's Hydration Protocol:**\n• Your **3–4 L daily target (3,500 ml)** is ideal for a 6-day gym split.\n• Drink 500 ml on waking, 500–750 ml during your workout, and finish the rest before 9 PM."
             }
             q.contains("step") || q.contains("walk") || q.contains("jog") || q.contains("cardio") || q.contains("heart") || q.contains("bpm") -> {
-                "**Gloria's Cardio & Heart Rate Guide:**\n• Aim for **7,000–10,000 daily steps** at a comfortable pace (≤ 6 km/h) for fat burn and active recovery.\n• **Heart Rate Zones:** Fat Burn is roughly **60–70% of max HR** (`220 - age`), while Cardio is **70–85%**."
+                "❤️ **Gloria's Cardio & Heart Rate Guide:**\n• Aim for **7,000–10,000 daily steps** at a steady walking pace (**≤ 6.0 km/h**).\n• **Fat Burn Zone:** 60–70% of max HR (`220 - age`). **Cardio Zone:** 70–85%."
             }
             q.contains("fat loss") || q.contains("cut") || q.contains("lose weight") || q.contains("belly") -> {
-                "**Gloria's Fat Loss Protocol:**\n• Stay consistent with your **6-day lifting split** to keep muscle while burning fat.\n• Keep protein high (**120–140g/day**) from your eggs, protein milk, and homemade meals.\n• Hit **8,000+ daily steps** and **3–4 L water**—fat loss comes from steady daily habits, not crash dieting."
+                "🔥 **Gloria's Fat Loss Nutrition Plan:**\n• Maintain a gentle **300–400 kcal deficit** while keeping protein at **$targetProtein g/day**.\n• Prioritize high-satiety foods (boiled eggs, salad, dal, veggies) and keep **8,000+ daily steps**."
             }
-            q.contains("muscle") || q.contains("gain") || q.contains("bulk") || q.contains("strength") || q.contains("weight") -> {
-                "**Gloria's Muscle & Strength Tips:**\n• Focus on **progressive overload**: once you hit the top of your rep range cleanly on all sets, increase weight by 1.25–2.5 kg next session.\n• Eat your post-gym **4-egg omelette + rice** within 1–2 hours of training and aim for **7–8 hours of sleep**."
-            }
-            q.contains("sore") || q.contains("recovery") || q.contains("rest") || q.contains("sleep") || q.contains("tired") -> {
-                "**Gloria's Recovery Advice:**\n• Muscle grows during rest, not during the workout—aim for **7–8 hours of sleep** nightly.\n• Keep drinking **3–4 L water** and don't skip your mandatory post-workout stretches to reduce soreness (DOMS)."
+            q.contains("muscle") || q.contains("gain") || q.contains("bulk") || q.contains("strength") -> {
+                "💪 **Gloria's Muscle Gain Nutrition & Training:**\n• Eat **$targetProtein g+ protein/day** across your 5 meals and progress weights by 1.25–2.5 kg once you hit all target reps cleanly.\n• Sleep **7–8 hours** nightly so growth hormone and muscle repair peak."
             }
             else -> {
-                "**Gloria's Coaching Note on “$question”:**\n• For your **6-day gym split** and **${profile.fitnessGoal.displayName}** goal, focus on clean form, controlled reps (2s down, 1s up), and completing your mandatory stretches after every session.\n• Keep hitting your **5 daily meals** (6 eggs, protein milk, homemade lunch, omelette + rice) and **3–4 L water**.\n\n*Tip: Tap the Key icon at the top right to add a free Gemini API key if you also want live cloud AI answers for any custom topic!*"
+                "🥗 **Gloria (Dietitian) on “$question”:**\n• For your **${profile.fitnessGoal.displayName}** goal (${profile.weightKg} kg, ${profile.daysPerWeek}-day gym split), keep hitting **$targetProtein g protein/day**, **3–4 L water**, and whole-food micronutrients from your homemade lunch.\n• Want exact **worldwide nutrition facts** for any food? Just ask e.g. *“calories and protein in 100g paneer”* or *“nutrition in 50g oats”*!"
             }
         }
     }
