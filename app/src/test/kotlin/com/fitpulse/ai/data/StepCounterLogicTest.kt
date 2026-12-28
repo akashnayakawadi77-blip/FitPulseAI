@@ -30,6 +30,40 @@ class StepCounterLogicTest {
     }
 
     @Test
+    fun `filterRealisticDelta blocks multi-day dumps and impossible spikes`() {
+        // Multi-day gap (Dec 25 -> Dec 28, > 6h elapsed): must return 0 instead of dumping 32k steps
+        assertEquals(
+            0,
+            StepCounterManager.filterRealisticDelta(
+                rawDelta = 32381,
+                lastDate = "2026-12-25",
+                todayDate = "2026-12-28",
+                elapsedMs = 72L * 3600L * 1000L
+            )
+        )
+        // Normal walking over 10 minutes (600s * 2.8 = 1680 max): 950 steps is allowed
+        assertEquals(
+            950,
+            StepCounterManager.filterRealisticDelta(
+                rawDelta = 950,
+                lastDate = "2026-12-28",
+                todayDate = "2026-12-28",
+                elapsedMs = 600_000L
+            )
+        )
+        // Sudden 5000-step spike in 60 seconds: blocked
+        assertEquals(
+            0,
+            StepCounterManager.filterRealisticDelta(
+                rawDelta = 5000,
+                lastDate = "2026-12-28",
+                todayDate = "2026-12-28",
+                elapsedMs = 60_000L
+            )
+        )
+    }
+
+    @Test
     fun `repository calculates step calories and distance from daily steps`() {
         val repo = FitnessRepository(context = null)
         repo.addSteps(1000)

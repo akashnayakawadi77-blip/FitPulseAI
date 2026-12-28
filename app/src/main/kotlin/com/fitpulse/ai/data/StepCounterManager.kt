@@ -175,7 +175,10 @@ class StepCounterManager(
         private const val KEY_SPEED_PAUSED = "speed_paused"
         private const val KEY_LAST_SPEED_KMH = "last_speed_kmh"
         private const val KEY_LAST_SPEED_TIME_MS = "last_speed_time_ms"
+        private const val KEY_LAST_SYNC_TIME_MS = "last_sync_time_ms"
         private const val SPEED_PAUSE_TTL_MS = 60_000L
+        private const val MAX_CROSS_DAY_GAP_MS = 6L * 3600L * 1000L
+        private const val MAX_HUMAN_STEPS_PER_SEC = 2.8
         private const val PERIODIC_WORK_NAME = "fitpulse_step_sync_periodic"
         private const val IMMEDIATE_WORK_NAME = "fitpulse_step_sync_now"
 
@@ -246,6 +249,47 @@ class StepCounterManager(
                 .clear()
                 .apply()
             LocalDatabase(appContext).clearAllStepData()
+        }
+
+        @Synchronized
+        fun resetTodayStepsOnly(context: Context) {
+            val appContext = context.applicationContext
+            val today = LocalDatabase.todayDateKey()
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_LAST_SENSOR_TOTAL, -1)
+                .putString(KEY_LAST_SENSOR_DATE, today)
+                .putInt(KEY_PENDING_DETECTOR_STEPS, 0)
+                .putBoolean(KEY_SPEED_PAUSED, false)
+                .putLong(KEY_LAST_SYNC_TIME_MS, System.currentTimeMillis())
+                .apply()
+            LocalDatabase(appContext).clearTodayStepsOnly(today)
+        }
+
+        /**
+         * Guards against multi-day sensor dumps (when app was closed for 1+ days)
+         * and impossible vehicle/vibration spikes (> 2.8 steps/sec).
+         */
+        fun filterRealisticDelta(
+            rawDelta: Int,
+            lastDate: String?,
+            todayDate: String,
+            elapsedMs: Long
+        ): Int {
+            if (rawDelta <= 0) return 0
+            if (lastDate != null && lastDate != todayDate && elapsedMs > MAX_CROSS_DAY_GAP_MS) {
+                return 0
+            }
+            if (elapsedMs > 0L) {
+                val elapsedSec = (elapsedMs / 1000.0).coerceAtLeast(1.0)
+                val maxAllowed = maxOf(250, (elapsedSec * MAX_HUMAN_STEPS_PER_SEC).toInt())
+                if (rawDelta > maxAllowed) {
+                    return 0
+                }
+            } else if (rawDelta > 500) {
+                return 0
+            }
+            return rawDelta
         }
 
         fun scheduleBackgroundSync(context: Context) {
@@ -381,12 +425,17 @@ class StepCounterManager(
             val db = LocalDatabase(appContext)
             val today = LocalDatabase.todayDateKey()
 
+            val now = System.currentTimeMillis()
             val lastTotal = prefs.getInt(KEY_LAST_SENSOR_TOTAL, -1)
+            val lastDate = prefs.getString(KEY_LAST_SENSOR_DATE, null)
+            val lastSyncTime = prefs.getLong(KEY_LAST_SYNC_TIME_MS, 0L)
+            val elapsedMs = if (lastSyncTime > 0L) (now - lastSyncTime).coerceAtLeast(0L) else 0L
             val pendingDetector = prefs.getInt(KEY_PENDING_DETECTOR_STEPS, 0)
             val speedPaused = isSpeedGateActive(prefs)
 
             val rawDelta = computeHardwareStepDelta(lastTotal, totalSinceBoot, isPaused = speedPaused)
-            val netDelta = if (speedPaused) 0 else (rawDelta - pendingDetector).coerceAtLeast(0)
+            val safeDelta = filterRealisticDelta(rawDelta, lastDate, today, elapsedMs)
+            val netDelta = if (speedPaused || safeDelta == 0) 0 else (safeDelta - pendingDetector).coerceAtLeast(0)
 
             val existingToday = db.loadDailySteps(today)
             val updatedToday = (existingToday + netDelta).coerceAtLeast(0)
@@ -395,6 +444,7 @@ class StepCounterManager(
                 .putInt(KEY_LAST_SENSOR_TOTAL, totalSinceBoot)
                 .putString(KEY_LAST_SENSOR_DATE, today)
                 .putInt(KEY_PENDING_DETECTOR_STEPS, 0)
+                .putLong(KEY_LAST_SYNC_TIME_MS, now)
                 .apply()
 
             persistStepRecord(db, today, updatedToday)

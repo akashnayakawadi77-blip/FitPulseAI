@@ -174,6 +174,10 @@ class FitnessRepository(private val context: Context? = null) {
             context?.let { StepCounterManager.resetAllStepData(it) } ?: db.clearAllStepData()
             db.setFlag("step_reset_v281_done")
         }
+        if (db != null && !db.hasFlag("v341_today_step_reset_done")) {
+            context?.let { StepCounterManager.resetTodayStepsOnly(it) } ?: db.clearTodayStepsOnly(today)
+            db.setFlag("v341_today_step_reset_done")
+        }
         _dailyStepHistory.value = db?.loadDailyStepHistory().orEmpty()
 
         // Handle daily rollover for water & steps

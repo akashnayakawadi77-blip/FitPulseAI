@@ -192,6 +192,12 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
         saveDailySteps(todayDateKey(), 0)
     }
 
+    fun clearTodayStepsOnly(dateKey: String = todayDateKey()) {
+        saveDailySteps(dateKey, 0)
+        val filtered = loadDailyStepHistory().filterNot { it.dateKey == dateKey }
+        putString("daily_step_history", json.encodeToString(filtered))
+    }
+
     fun hasFlag(key: String): Boolean = getString(key) == "1"
 
     fun setFlag(key: String) {
