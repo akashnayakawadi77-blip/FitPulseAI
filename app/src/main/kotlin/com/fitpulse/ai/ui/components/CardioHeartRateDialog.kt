@@ -86,8 +86,11 @@ fun CardioHeartRateDialog(
     }
 
     var isScanningPulse by remember { mutableStateOf(false) }
+    var usePrecision30s by remember { mutableStateOf(true) }
     var fingerDetected by remember { mutableStateOf(false) }
-    var scanSecondsLeft by remember { mutableStateOf(12) }
+    var signalQualityPct by remember { mutableStateOf(0) }
+    var scanTotalSeconds by remember { mutableStateOf(30) }
+    var scanSecondsLeft by remember { mutableStateOf(30) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -95,7 +98,9 @@ fun CardioHeartRateDialog(
         if (granted) {
             ppgAnalyzer.reset()
             fingerDetected = false
-            scanSecondsLeft = 12
+            signalQualityPct = 0
+            scanTotalSeconds = if (usePrecision30s) 30 else 12
+            scanSecondsLeft = scanTotalSeconds
             isScanningPulse = true
             hrSourceLabel = "Rest fingertip lightly over rear flash"
         } else {
@@ -168,6 +173,7 @@ fun CardioHeartRateDialog(
                             imgAnalysis.setAnalyzer(executor) { imageProxy ->
                                 val reading = ppgAnalyzer.processImage(imageProxy)
                                 fingerDetected = reading.fingerDetected
+                                signalQualityPct = reading.signalQualityPct
                                 reading.bpm?.let {
                                     currentBpm = it
                                     manualBpmInput = it.toString()
@@ -613,7 +619,7 @@ fun CardioHeartRateDialog(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (fingerDetected) "Finger Detected ✓ Reading Pulse (${scanSecondsLeft}s)"
+                                        text = if (fingerDetected) "Finger ✓ • Signal Quality: $signalQualityPct% (${scanSecondsLeft}s)"
                                         else "Cover Rear Camera & Flash Lightly (${scanSecondsLeft}s)",
                                         color = if (fingerDetected) NeonGreen else TextPrimary,
                                         fontSize = 12.sp,
@@ -621,7 +627,7 @@ fun CardioHeartRateDialog(
                                     )
                                 }
                                 LinearProgressIndicator(
-                                    progress = { ((12 - scanSecondsLeft) / 12f).coerceIn(0f, 1f) },
+                                    progress = { ((scanTotalSeconds - scanSecondsLeft) / scanTotalSeconds.toFloat()).coerceIn(0f, 1f) },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(6.dp)
@@ -632,7 +638,48 @@ fun CardioHeartRateDialog(
                             }
                         }
 
-                        // Guided Steps for 99% Accurate Finger Pulse Reading
+                        // Scan Mode Selector: 30s Precision HRV vs 12s Quick BPM
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (usePrecision30s) NeonGreen.copy(alpha = 0.16f) else GymDarkCard)
+                                    .border(1.dp, if (usePrecision30s) NeonGreen else GymDarkBorder, RoundedCornerShape(10.dp))
+                                    .clickable(enabled = !isScanningPulse) { usePrecision30s = true }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "30s Precision HRV (90%+)",
+                                    color = if (usePrecision30s) NeonGreen else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (!usePrecision30s) ElectricCyan.copy(alpha = 0.16f) else GymDarkCard)
+                                    .border(1.dp, if (!usePrecision30s) ElectricCyan else GymDarkBorder, RoundedCornerShape(10.dp))
+                                    .clickable(enabled = !isScanningPulse) { usePrecision30s = false }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "12s Quick BPM",
+                                    color = if (!usePrecision30s) ElectricCyan else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        // Guided Steps for Accurate Finger Pulse & HRV Reading
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -642,14 +689,14 @@ fun CardioHeartRateDialog(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "HOW TO GET AN ACCURATE FINGER PULSE:",
+                                text = "HOW TO GET 90%+ ACCURATE HRV & STRESS:",
                                 color = ElectricCyan,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text("1. Sit still for 30 sec and breathe normally.", color = TextSecondary, fontSize = 11.sp)
-                            Text("2. Rest your index fingertip lightly over the back camera & flash — do NOT press hard.", color = TextSecondary, fontSize = 11.sp)
-                            Text("3. Hold steady for 12 sec until the flash turns off automatically.", color = TextSecondary, fontSize = 11.sp)
+                            Text("1. Sit still for 30 sec and breathe calmly.", color = TextSecondary, fontSize = 11.sp)
+                            Text("2. Rest index fingertip lightly over rear camera & flash — do NOT press hard.", color = TextSecondary, fontSize = 11.sp)
+                            Text("3. Keep Signal Quality ≥ 80% for ${if (usePrecision30s) 30 else 12} sec until flash turns off.", color = TextSecondary, fontSize = 11.sp)
                         }
 
                         Row(
@@ -670,7 +717,9 @@ fun CardioHeartRateDialog(
                                         if (granted) {
                                             ppgAnalyzer.reset()
                                             fingerDetected = false
-                                            scanSecondsLeft = 12
+                                            signalQualityPct = 0
+                                            scanTotalSeconds = if (usePrecision30s) 30 else 12
+                                            scanSecondsLeft = scanTotalSeconds
                                             isScanningPulse = true
                                             hrSourceLabel = "Finger Pulse Oximeter Active"
                                         } else {

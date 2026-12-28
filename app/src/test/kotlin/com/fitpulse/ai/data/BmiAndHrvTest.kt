@@ -45,4 +45,12 @@ class BmiAndHrvTest {
         assertEquals("Stable", HeartRateEvaluation.evaluateHrv(48).level)
         assertEquals("High", HeartRateEvaluation.evaluateHrv(110).level)
     }
+
+    @Test
+    fun `CameraPpgAnalyzer rejects motion outliers and interpolates sub-frame peaks`() {
+        val filtered = CameraPpgAnalyzer.filterOutlierIntervals(listOf(800.0, 810.0, 1550.0, 795.0, 350.0, 805.0))
+        assertEquals(4, filtered.size)
+        val offset = CameraPpgAnalyzer.interpolateSubFramePeakOffset(yPrev = 8.0, yPeak = 10.0, yNext = 9.0)
+        assert(offset > 0.0 && offset <= 0.5)
+    }
 }
