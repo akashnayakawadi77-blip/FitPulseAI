@@ -12,6 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -110,8 +111,16 @@ class FitnessRepository(private val context: Context? = null) {
             db?.setFlag("v300_plan_applied")
         }
 
-        _selectedDayIndex.value = (db?.loadSelectedDayIndex() ?: 0)
-            .coerceIn(0, (_workoutDays.value.size - 1).coerceAtLeast(0))
+        val lastDateBeforeToday = db?.loadLastActiveDate()
+        val istDayIndex = getIndianCalendarDayIndex(_workoutDays.value.size)
+        if (db != null && (!db.hasFlag("v340_ist_calendar_applied") || (lastDateBeforeToday != null && lastDateBeforeToday != today))) {
+            _selectedDayIndex.value = istDayIndex
+            db.saveSelectedDayIndex(istDayIndex)
+            db.setFlag("v340_ist_calendar_applied")
+        } else {
+            _selectedDayIndex.value = (db?.loadSelectedDayIndex() ?: istDayIndex)
+                .coerceIn(0, (_workoutDays.value.size - 1).coerceAtLeast(0))
+        }
 
         val savedWeights = db?.loadWeightLogs().orEmpty()
         if (savedWeights.isNotEmpty()) {
@@ -150,7 +159,15 @@ class FitnessRepository(private val context: Context? = null) {
 
         _workoutSessions.value = db?.loadWorkoutSessions().orEmpty()
         _loggedFoods.value = db?.loadLoggedFoodsForDate(today).orEmpty()
-        _reminderSettings.value = db?.loadReminderSettings() ?: ReminderSettings()
+        val loadedReminders = db?.loadReminderSettings() ?: ReminderSettings()
+        if (db != null && !db.hasFlag("v340_morning_notif_applied")) {
+            val shifted = loadedReminders.copy(workoutReminderHour = 6, workoutReminderMinute = 0)
+            _reminderSettings.value = shifted
+            db.saveReminderSettings(shifted)
+            db.setFlag("v340_morning_notif_applied")
+        } else {
+            _reminderSettings.value = loadedReminders
+        }
         _transformationPhotos.value = db?.loadTransformationPhotos() ?: TransformationPhotos()
         _heartRateLogs.value = db?.loadHeartRateLogs().orEmpty()
         if (db != null && !db.hasFlag("step_reset_v281_done")) {
@@ -524,10 +541,30 @@ class FitnessRepository(private val context: Context? = null) {
         }
     }
 
+    fun getIndianCalendarDayIndex(totalDays: Int): Int {
+        if (totalDays <= 0) return 0
+        val istCal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"))
+        val rawIndex = when (istCal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> 0
+            Calendar.TUESDAY -> 1
+            Calendar.WEDNESDAY -> 2
+            Calendar.THURSDAY -> 3
+            Calendar.FRIDAY -> 4
+            Calendar.SATURDAY -> 5
+            else -> 0 // Sunday rest -> start week cleanly on Day 1
+        }
+        return rawIndex.coerceIn(0, (totalDays - 1).coerceAtLeast(0))
+    }
+
     fun refreshStepsFromDb() {
         val today = LocalDatabase.todayDateKey()
         val isNewDay = today != lastStepsDateKey
         lastStepsDateKey = today
+        if (isNewDay) {
+            val istIdx = getIndianCalendarDayIndex(_workoutDays.value.size)
+            _selectedDayIndex.value = istIdx
+            db?.saveSelectedDayIndex(istIdx)
+        }
         val savedToday = db?.loadDailySteps(today)
         _dailySteps.value = when {
             savedToday != null -> savedToday

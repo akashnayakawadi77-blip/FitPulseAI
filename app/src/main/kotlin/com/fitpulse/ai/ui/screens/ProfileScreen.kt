@@ -373,7 +373,7 @@ fun ProfileScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Daily Workout Reminder", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Text("Reminds you at 6:00 PM daily", color = Color.Gray, fontSize = 11.sp)
+                                Text("Reminds you at 6:00 AM daily", color = Color.Gray, fontSize = 11.sp)
                             }
                             Switch(
                                 checked = reminderSettings.workoutReminderEnabled,

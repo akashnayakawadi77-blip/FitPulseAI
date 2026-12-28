@@ -85,6 +85,7 @@ class StepCounterManager(
         // Register with maxReportLatencyUs = 0 so events are delivered immediately, not batched.
         stepCounterSensor?.let {
             sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI, 0)
+            sm.flush(this)
         }
         stepDetectorSensor?.let {
             sm.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST, 0)
@@ -173,6 +174,8 @@ class StepCounterManager(
         private const val KEY_PENDING_DETECTOR_STEPS = "pending_detector_steps"
         private const val KEY_SPEED_PAUSED = "speed_paused"
         private const val KEY_LAST_SPEED_KMH = "last_speed_kmh"
+        private const val KEY_LAST_SPEED_TIME_MS = "last_speed_time_ms"
+        private const val SPEED_PAUSE_TTL_MS = 60_000L
         private const val PERIODIC_WORK_NAME = "fitpulse_step_sync_periodic"
         private const val IMMEDIATE_WORK_NAME = "fitpulse_step_sync_now"
 
@@ -213,14 +216,26 @@ class StepCounterManager(
                 .edit()
                 .putBoolean(KEY_SPEED_PAUSED, paused)
                 .putFloat(KEY_LAST_SPEED_KMH, speedKmh)
+                .putLong(KEY_LAST_SPEED_TIME_MS, System.currentTimeMillis())
                 .apply()
             return paused
         }
 
+        private fun isSpeedGateActive(prefs: android.content.SharedPreferences): Boolean {
+            if (!prefs.getBoolean(KEY_SPEED_PAUSED, false)) return false
+            val lastTime = prefs.getLong(KEY_LAST_SPEED_TIME_MS, 0L)
+            val expired = (System.currentTimeMillis() - lastTime) > SPEED_PAUSE_TTL_MS
+            if (expired) {
+                prefs.edit().putBoolean(KEY_SPEED_PAUSED, false).apply()
+                return false
+            }
+            return true
+        }
+
         fun isSpeedPaused(context: Context): Boolean {
-            return context.applicationContext
+            val prefs = context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_SPEED_PAUSED, false)
+            return isSpeedGateActive(prefs)
         }
 
         @Synchronized
@@ -334,7 +349,7 @@ class StepCounterManager(
             val db = LocalDatabase(appContext)
             val today = LocalDatabase.todayDateKey()
 
-            if (prefs.getBoolean(KEY_SPEED_PAUSED, false)) {
+            if (isSpeedGateActive(prefs)) {
                 return db.loadDailySteps(today)
             }
 
@@ -368,7 +383,7 @@ class StepCounterManager(
 
             val lastTotal = prefs.getInt(KEY_LAST_SENSOR_TOTAL, -1)
             val pendingDetector = prefs.getInt(KEY_PENDING_DETECTOR_STEPS, 0)
-            val speedPaused = prefs.getBoolean(KEY_SPEED_PAUSED, false)
+            val speedPaused = isSpeedGateActive(prefs)
 
             val rawDelta = computeHardwareStepDelta(lastTotal, totalSinceBoot, isPaused = speedPaused)
             val netDelta = if (speedPaused) 0 else (rawDelta - pendingDetector).coerceAtLeast(0)
