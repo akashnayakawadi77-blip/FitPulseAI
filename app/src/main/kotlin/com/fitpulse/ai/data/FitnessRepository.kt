@@ -90,7 +90,12 @@ class FitnessRepository(private val context: Context? = null) {
     private fun loadOrInitialize() {
         val today = LocalDatabase.todayDateKey()
         val savedProfile = db?.loadUserProfile()
-        val profile = savedProfile ?: UserProfile()
+        var profile = savedProfile ?: UserProfile()
+        if (db != null && !db.hasFlag("v342_gym_start_dec1_applied")) {
+            profile = profile.copy(gymStartDateMillis = defaultGymStartMillis())
+            db.saveUserProfile(profile)
+            db.setFlag("v342_gym_start_dec1_applied")
+        }
         _userProfile.value = profile
 
         val savedDays = db?.loadWorkoutDays()
@@ -587,11 +592,37 @@ class FitnessRepository(private val context: Context? = null) {
         recalculateMetrics()
     }
 
-    fun getGymJourneyDays(): Int {
-        val dayMs = 24L * 60L * 60L * 1000L
-        val start = _userProfile.value.gymStartDateMillis
-        val diffDays = ((System.currentTimeMillis() - start) / dayMs).toInt()
-        return (diffDays + 1).coerceAtLeast(1)
+    fun getGymJourneyDays(): Int = calculateGymJourneyDays(_userProfile.value.gymStartDateMillis)
+
+    companion object {
+        private val IST_TZ: TimeZone = TimeZone.getTimeZone("Asia/Kolkata")
+
+        fun defaultGymStartMillis(): Long {
+            return Calendar.getInstance(IST_TZ).apply {
+                set(2026, Calendar.DECEMBER, 1, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+
+        fun calculateGymJourneyDays(startMillis: Long, nowMillis: Long = System.currentTimeMillis()): Int {
+            val dayMs = 24L * 60L * 60L * 1000L
+            val startCal = Calendar.getInstance(IST_TZ).apply {
+                timeInMillis = startMillis
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val nowCal = Calendar.getInstance(IST_TZ).apply {
+                timeInMillis = nowMillis
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val diffDays = ((nowCal.timeInMillis - startCal.timeInMillis) / dayMs).toInt()
+            return (diffDays + 1).coerceAtLeast(1)
+        }
     }
 
     fun getGymPhaseLabel(days: Int = getGymJourneyDays()): String = when {

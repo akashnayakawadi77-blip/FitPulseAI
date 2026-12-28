@@ -76,4 +76,16 @@ class StepCounterLogicTest {
         assertEquals(0, repo.dailyTargets.value.loggedSteps)
         assertEquals(0, repo.dailyTargets.value.stepCaloriesBurned)
     }
+
+    @Test
+    fun `gym journey day counts accurately from December 1st IST`() {
+        val ist = java.util.TimeZone.getTimeZone("Asia/Kolkata")
+        val dec1 = FitnessRepository.defaultGymStartMillis()
+        val dec28 = java.util.Calendar.getInstance(ist).apply {
+            set(2026, java.util.Calendar.DECEMBER, 28, 12, 15, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals(1, FitnessRepository.calculateGymJourneyDays(dec1, dec1))
+        assertEquals(28, FitnessRepository.calculateGymJourneyDays(dec1, dec28))
+    }
 }

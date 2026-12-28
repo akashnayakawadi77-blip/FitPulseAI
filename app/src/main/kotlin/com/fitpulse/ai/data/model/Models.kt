@@ -37,7 +37,7 @@ data class UserProfile(
     val geminiApiKey: String = "",
     val onboardingCompleted: Boolean = false,
     val profilePhotoPath: String = "",
-    val gymStartDateMillis: Long = System.currentTimeMillis() - (19L * 24L * 60L * 60L * 1000L)
+    val gymStartDateMillis: Long = 1796063400000L // Dec 1, 2026 00:00:00 IST
 )
 
 @Serializable
