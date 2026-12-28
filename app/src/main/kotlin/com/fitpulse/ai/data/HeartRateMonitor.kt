@@ -232,3 +232,35 @@ class CameraPpgAnalyzer {
         }
     }
 }
+
+/**
+ * Pure touchscreen pulse-tap calculator: records beat timestamps as the user taps
+ * the screen in rhythm with their wrist/neck pulse and computes BPM + beat-to-beat RMSSD.
+ */
+object TouchPulseTapper {
+    fun calculateFromTimestamps(timestampsMs: List<Long>): PpgReading {
+        if (timestampsMs.size < 2) {
+            return PpgReading(fingerDetected = true)
+        }
+        val intervals = mutableListOf<Long>()
+        for (i in 1 until timestampsMs.size) {
+            val dt = timestampsMs[i] - timestampsMs[i - 1]
+            if (dt in 300L..1600L) {
+                intervals.add(dt)
+            }
+        }
+        if (intervals.isEmpty()) {
+            return PpgReading(fingerDetected = true)
+        }
+        val medianIntervalMs = intervals.sorted()[intervals.size / 2]
+        val bpm = (60_000.0 / medianIntervalMs).roundToInt().coerceIn(40, 220)
+        val rmssd = CameraPpgAnalyzer.computeRmssdMs(intervals)
+        val recovery = rmssd?.let { CameraPpgAnalyzer.recoveryLabelForRmssd(it) }
+        return PpgReading(
+            fingerDetected = true,
+            bpm = bpm,
+            hrvMs = rmssd,
+            recoveryStatus = recovery
+        )
+    }
+}

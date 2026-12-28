@@ -28,4 +28,11 @@ class BmiAndHrvTest {
         assertNotNull(rmssd)
         assertEquals("Optimal Recovery (Low Stress)", CameraPpgAnalyzer.recoveryLabelForRmssd(rmssd!!))
     }
+
+    @Test
+    fun `TouchPulseTapper calculates exact BPM from touchscreen beat timestamps`() {
+        // 750ms apart = 80 BPM
+        val reading = TouchPulseTapper.calculateFromTimestamps(listOf(1000L, 1750L, 2500L, 3250L, 4000L))
+        assertEquals(80, reading.bpm)
+    }
 }

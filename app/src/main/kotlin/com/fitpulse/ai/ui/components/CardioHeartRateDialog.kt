@@ -4,11 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -38,18 +33,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.fitpulse.ai.data.CameraPpgAnalyzer
 import com.fitpulse.ai.data.FitnessRepository
 import com.fitpulse.ai.data.HeartRateMonitor
+import com.fitpulse.ai.data.TouchPulseTapper
 import com.fitpulse.ai.data.model.CardioActivityType
 import com.fitpulse.ai.ui.theme.*
 import kotlinx.coroutines.delay
-import java.util.concurrent.Executors
 
 @Composable
 fun CardioHeartRateDialog(
@@ -57,9 +49,7 @@ fun CardioHeartRateDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val monitor = remember { HeartRateMonitor(context) }
-    val ppgAnalyzer = remember { CameraPpgAnalyzer() }
     val dailyTargets by repository.dailyTargets.collectAsState()
     val userProfile by repository.userProfile.collectAsState()
 
@@ -77,31 +67,16 @@ fun CardioHeartRateDialog(
 
     var currentBpm by remember { mutableStateOf(78) }
     var currentHrvMs by remember { mutableStateOf(0) }
-    var currentRecovery by remember { mutableStateOf("Tap Camera Pulse for HRV") }
+    var currentRecovery by remember { mutableStateOf("Tap screen to measure pulse") }
     var manualBpmInput by remember { mutableStateOf("78") }
     var hrSourceLabel by remember {
         mutableStateOf(
             if (monitor.hasHardwareHeartRateSensor()) "Auto Hardware HR Sensor Active"
-            else "Exact BMI + Camera PPG HRV & Pulse"
+            else "Exact BMI + Touchscreen Pulse Tapper"
         )
     }
 
-    var isScanningCamera by remember { mutableStateOf(false) }
-    var fingerDetected by remember { mutableStateOf(false) }
-    var scanSecondsLeft by remember { mutableStateOf(12) }
-
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            ppgAnalyzer.reset()
-            scanSecondsLeft = 12
-            isScanningCamera = true
-            hrSourceLabel = "Place fingertip over rear camera"
-        } else {
-            hrSourceLabel = "Camera permission denied — use manual BPM"
-        }
-    }
+    val tapTimestamps = remember { mutableStateListOf<Long>() }
 
     val bodySensorLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -161,19 +136,6 @@ fun CardioHeartRateDialog(
             recentStepTimestamps.removeAll { now - it > 10_000L }
             if (!manualOverride && recentStepTimestamps.isEmpty()) {
                 selectedActivity = CardioActivityType.RESTING
-            }
-        }
-    }
-
-    LaunchedEffect(isScanningCamera) {
-        if (isScanningCamera) {
-            while (scanSecondsLeft > 0 && isScanningCamera) {
-                delay(1000L)
-                scanSecondsLeft -= 1
-            }
-            if (isScanningCamera) {
-                isScanningCamera = false
-                hrSourceLabel = "Camera PPG Pulse & HRV Complete"
             }
         }
     }
@@ -428,7 +390,7 @@ fun CardioHeartRateDialog(
                     }
                 }
 
-                // Finger-Pulse BPM, HRV & Recovery Card
+                // Touchscreen Pulse Tapper + Manual BPM Card (Zero Camera)
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -475,68 +437,52 @@ fun CardioHeartRateDialog(
                             }
                         }
 
-                        if (isScanningCamera) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(105.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(1.dp, FireOrange.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                            ) {
-                                AndroidView(
-                                    factory = { ctx ->
-                                        val previewView = PreviewView(ctx)
-                                        val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                                        val executor = Executors.newSingleThreadExecutor()
-                                        cameraProviderFuture.addListener({
-                                            runCatching {
-                                                val provider = cameraProviderFuture.get()
-                                                val preview = Preview.Builder().build().also {
-                                                    it.surfaceProvider = previewView.surfaceProvider
-                                                }
-                                                val analysis = ImageAnalysis.Builder()
-                                                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                                    .build()
-                                                    .also { imgAnalysis ->
-                                                        imgAnalysis.setAnalyzer(executor) { imageProxy ->
-                                                            val reading = ppgAnalyzer.processImage(imageProxy)
-                                                            fingerDetected = reading.fingerDetected
-                                                            reading.bpm?.let {
-                                                                currentBpm = it
-                                                                manualBpmInput = it.toString()
-                                                            }
-                                                            reading.hrvMs?.let { currentHrvMs = it }
-                                                            reading.recoveryStatus?.let { currentRecovery = it }
-                                                        }
-                                                    }
-                                                provider.unbindAll()
-                                                val camera = provider.bindToLifecycle(
-                                                    lifecycleOwner,
-                                                    CameraSelector.DEFAULT_BACK_CAMERA,
-                                                    preview,
-                                                    analysis
-                                                )
-                                                camera.cameraControl.enableTorch(true)
-                                            }
-                                        }, ContextCompat.getMainExecutor(ctx))
-                                        previewView
-                                    },
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.45f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                        // Touchscreen Pulse Tap Pad
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(FireOrange.copy(alpha = 0.14f))
+                                .border(1.5.dp, FireOrange.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                .clickable {
+                                    val now = System.currentTimeMillis()
+                                    if (tapTimestamps.isNotEmpty() && now - tapTimestamps.last() > 2500L) {
+                                        tapTimestamps.clear()
+                                    }
+                                    tapTimestamps.add(now)
+                                    if (tapTimestamps.size > 12) {
+                                        tapTimestamps.removeAt(0)
+                                    }
+                                    val reading = TouchPulseTapper.calculateFromTimestamps(tapTimestamps.toList())
+                                    reading.bpm?.let {
+                                        currentBpm = it
+                                        manualBpmInput = it.toString()
+                                        hrSourceLabel = "Touchscreen Pulse (${tapTimestamps.size} beats)"
+                                    }
+                                    reading.hrvMs?.let { currentHrvMs = it }
+                                    reading.recoveryStatus?.let { currentRecovery = it }
+                                }
+                                .padding(vertical = 14.dp, horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.TouchApp, contentDescription = null, tint = FireOrange, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (fingerDetected) "Measuring Pulse & HRV... ${scanSecondsLeft}s"
-                                        else "Cover rear camera & flash gently (${scanSecondsLeft}s)",
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                        text = if (tapTimestamps.size < 2) "Tap Here With Each Heartbeat"
+                                        else "Keep Tapping (${tapTimestamps.size} beats)",
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
                                     )
                                 }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "Feel pulse on wrist/neck & tap screen 6–10 times",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp
+                                )
                             }
                         }
 
@@ -547,39 +493,17 @@ fun CardioHeartRateDialog(
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    if (isScanningCamera) {
-                                        isScanningCamera = false
-                                        hrSourceLabel = "Scan Stopped"
-                                    } else {
-                                        val granted = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.CAMERA
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        if (granted) {
-                                            ppgAnalyzer.reset()
-                                            scanSecondsLeft = 12
-                                            isScanningCamera = true
-                                            hrSourceLabel = "Camera PPG Pulse & HRV Scan"
-                                        } else {
-                                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                        }
-                                    }
+                                    tapTimestamps.clear()
+                                    currentHrvMs = 0
+                                    currentRecovery = "Tap screen to measure pulse"
+                                    hrSourceLabel = "Touchscreen Pulse Reset"
                                 },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (isScanningCamera) Icons.Default.Stop else Icons.Default.CameraAlt,
-                                    contentDescription = null,
-                                    tint = FireOrange,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Icon(Icons.Default.RestartAlt, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isScanningCamera) "Stop Scan" else "Camera Pulse + HRV",
-                                    color = TextPrimary,
-                                    fontSize = 12.sp
-                                )
+                                Text("Reset Taps", color = TextPrimary, fontSize = 12.sp)
                             }
 
                             OutlinedTextField(
@@ -606,7 +530,6 @@ fun CardioHeartRateDialog(
                 GradientPrimaryButton(
                     text = "Save BMI & Pulse Health Log",
                     onClick = {
-                        isScanningCamera = false
                         repository.updateHeightAndWeight(weightKg, heightCm)
                         repository.logHeartRate(
                             bpm = currentBpm,
