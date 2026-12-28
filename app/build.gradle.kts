@@ -11,8 +11,8 @@ android {
     applicationId = "com.fitpulse.ai"
     minSdk = 24
     targetSdk = 36
-    versionCode = 31
-    versionName = "3.7.0"
+    versionCode = 32
+    versionName = "3.7.1"
   }
 
   buildTypes {

@@ -35,4 +35,14 @@ class BmiAndHrvTest {
         val reading = TouchPulseTapper.calculateFromTimestamps(listOf(1000L, 1750L, 2500L, 3250L, 4000L))
         assertEquals(80, reading.bpm)
     }
+
+    @Test
+    fun `HeartRateEvaluation classifies Low Stable High and approved ranges`() {
+        assertEquals("Low", HeartRateEvaluation.evaluateBpm(45, com.fitpulse.ai.data.model.CardioActivityType.RESTING).level)
+        assertEquals("Stable", HeartRateEvaluation.evaluateBpm(72, com.fitpulse.ai.data.model.CardioActivityType.RESTING).level)
+        assertEquals("High", HeartRateEvaluation.evaluateBpm(112, com.fitpulse.ai.data.model.CardioActivityType.RESTING).level)
+        assertEquals("Low", HeartRateEvaluation.evaluateHrv(18).level)
+        assertEquals("Stable", HeartRateEvaluation.evaluateHrv(48).level)
+        assertEquals("High", HeartRateEvaluation.evaluateHrv(110).level)
+    }
 }

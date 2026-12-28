@@ -43,6 +43,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fitpulse.ai.data.CameraPpgAnalyzer
 import com.fitpulse.ai.data.FitnessRepository
+import com.fitpulse.ai.data.HeartRateEvaluation
 import com.fitpulse.ai.data.HeartRateMonitor
 import com.fitpulse.ai.data.model.CardioActivityType
 import com.fitpulse.ai.ui.theme.*
@@ -515,6 +516,75 @@ fun CardioHeartRateDialog(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                            }
+                        }
+
+                        // Low / Stable / High Status Indicators + Approved Ranges for BPM & HRV
+                        val bpmStatus = HeartRateEvaluation.evaluateBpm(currentBpm, selectedActivity)
+                        val hrvStatus = HeartRateEvaluation.evaluateHrv(currentHrvMs)
+                        val bpmBadgeColor = when (bpmStatus.level) {
+                            "Stable" -> NeonGreen
+                            "Low" -> ElectricCyan
+                            else -> FireOrange
+                        }
+                        val hrvBadgeColor = when (hrvStatus.level) {
+                            "Stable" -> NeonGreen
+                            "High" -> ElectricCyan
+                            "Low" -> FireOrange
+                            else -> TextSecondary
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(GymDarkCard)
+                                    .border(1.dp, bpmBadgeColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("BPM Status", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (bpmStatus.level == "Stable") "Stable ✓" else bpmStatus.level,
+                                        color = bpmBadgeColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Text(bpmStatus.approvedRange, color = TextSecondary, fontSize = 10.sp)
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(GymDarkCard)
+                                    .border(1.dp, hrvBadgeColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("HRV Status", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (hrvStatus.level == "Stable") "Stable ✓" else hrvStatus.level,
+                                        color = hrvBadgeColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Text(hrvStatus.approvedRange, color = TextSecondary, fontSize = 10.sp)
                             }
                         }
 

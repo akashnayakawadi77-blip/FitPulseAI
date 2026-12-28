@@ -233,6 +233,42 @@ class CameraPpgAnalyzer {
     }
 }
 
+data class VitalStatus(
+    val level: String, // "Low", "Stable", "High", or "Pending"
+    val approvedRange: String
+)
+
+object HeartRateEvaluation {
+    fun evaluateBpm(bpm: Int, activity: com.fitpulse.ai.data.model.CardioActivityType): VitalStatus {
+        return when (activity) {
+            com.fitpulse.ai.data.model.CardioActivityType.RESTING -> when {
+                bpm < 50 -> VitalStatus("Low", "Approved: 60–100 BPM")
+                bpm <= 100 -> VitalStatus("Stable", "Approved: 60–100 BPM")
+                else -> VitalStatus("High", "Approved: 60–100 BPM")
+            }
+            com.fitpulse.ai.data.model.CardioActivityType.WALKING -> when {
+                bpm < 80 -> VitalStatus("Low", "Approved: 80–130 BPM")
+                bpm <= 130 -> VitalStatus("Stable", "Approved: 80–130 BPM")
+                else -> VitalStatus("High", "Approved: 80–130 BPM")
+            }
+            com.fitpulse.ai.data.model.CardioActivityType.JOGGING -> when {
+                bpm < 110 -> VitalStatus("Low", "Approved: 110–170 BPM")
+                bpm <= 170 -> VitalStatus("Stable", "Approved: 110–170 BPM")
+                else -> VitalStatus("High", "Approved: 110–170 BPM")
+            }
+        }
+    }
+
+    fun evaluateHrv(hrvMs: Int): VitalStatus {
+        if (hrvMs <= 0) return VitalStatus("Pending", "Approved: 25–100 ms")
+        return when {
+            hrvMs < 25 -> VitalStatus("Low", "Approved: 25–100 ms")
+            hrvMs <= 100 -> VitalStatus("Stable", "Approved: 25–100 ms")
+            else -> VitalStatus("High", "Approved: 25–100 ms")
+        }
+    }
+}
+
 /**
  * Pure touchscreen pulse-tap calculator: records beat timestamps as the user taps
  * the screen in rhythm with their wrist/neck pulse and computes BPM + beat-to-beat RMSSD.
