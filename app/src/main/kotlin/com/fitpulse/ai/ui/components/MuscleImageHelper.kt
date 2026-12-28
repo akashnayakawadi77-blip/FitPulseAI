@@ -25,4 +25,10 @@ object MuscleImageHelper {
     fun drawableForTarget(targetMuscle: String): Int {
         return drawableForMuscle(MuscleGroup.fromTargetMuscle(targetMuscle))
     }
+
+    @DrawableRes
+    fun drawableForExercise(exerciseName: String, targetMuscle: String): Int {
+        val combined = "$targetMuscle $exerciseName"
+        return drawableForMuscle(MuscleGroup.fromTargetMuscle(combined))
+    }
 }

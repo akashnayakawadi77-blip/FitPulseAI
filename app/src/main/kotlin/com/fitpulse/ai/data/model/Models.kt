@@ -249,17 +249,17 @@ enum class MuscleGroup(val displayName: String, val category: String) {
         fun fromTargetMuscle(target: String): MuscleGroup {
             val t = target.lowercase()
             return when {
-                t.contains("chest") -> CHEST
-                t.contains("back") || t.contains("lat") -> BACK
-                t.contains("shoulder") || t.contains("delt") -> SHOULDERS
-                t.contains("bicep") -> BICEPS
-                t.contains("tricep") -> TRICEPS
-                t.contains("quad") || t.contains("squat") -> QUADS
                 t.contains("hamstring") || t.contains("rdl") -> HAMSTRINGS
-                t.contains("glute") -> GLUTES
                 t.contains("calf") || t.contains("calves") -> CALVES
-                t.contains("core") || t.contains("ab") || t.contains("oblique") -> CORE
-                else -> CHEST
+                t.contains("glute") && !t.contains("quad") && !t.contains("leg") -> GLUTES
+                t.contains("quad") || t.contains("leg") || t.contains("squat") || t.contains("lunge") || t.contains("thigh") -> QUADS
+                t.contains("shoulder") || t.contains("delt") || t.contains("overhead") || t.contains("lateral") -> SHOULDERS
+                t.contains("chest") || t.contains("pec") || t.contains("bench") || t.contains("fly") -> CHEST
+                t.contains("tricep") || t.contains("pushdown") || t.contains("skullcrush") -> TRICEPS
+                t.contains("back") || t.contains("lat") || t.contains("row") || t.contains("pulldown") || t.contains("posterior") -> BACK
+                t.contains("bicep") || t.contains("brachialis") || t.contains("forearm") || t.contains("curl") -> BICEPS
+                t.contains("core") || t.contains("ab") || t.contains("oblique") || t.contains("plank") || t.contains("mobility") || t.contains("stretch") -> CORE
+                else -> CORE
             }
         }
     }

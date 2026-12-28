@@ -459,12 +459,12 @@ class AiCoachService {
 
         val legsShouldersExercises = listOf(
             Exercise("ex_squat", "Barbell Back Squat", "Quads & Glutes", 4, repRange, restSec, 60f, "Hit parallel depth, drive knees outward on the way up."),
-            Exercise("ex_leg_press", "Leg Press", "Legs", 3, "10-12", restSec, 100f, "Keep feet shoulder-width, avoid locking knees at the top."),
+            Exercise("ex_leg_press", "Leg Press", "Quads & Glutes", 3, "10-12", restSec, 100f, "Keep feet shoulder-width, avoid locking knees at the top."),
             Exercise("ex_rdl", "Romanian Deadlift (RDL)", "Hamstrings", 3, repRange, restSec, 45f, "Hinge at hips, feel a deep hamstring stretch."),
             Exercise("ex_calf_raise", "Standing Calf Raises", "Calves", 4, "15", 30, 40f, "Pause 2 seconds at the bottom stretch and top squeeze."),
             Exercise("ex_ohp", "Standing Overhead Press", "Shoulders", 4, repRange, restSec, 30f, "Brace your core and press straight overhead."),
             Exercise("ex_lat_raise", "Dumbbell Lateral Raises", "Side Delts", 4, "12-15", 45, 8f, "Lead with elbows, pause briefly at shoulder height."),
-            Exercise("ex_stretch_ls", "Mandatory Stretching (Quads, Hamstrings, Shoulders)", "Mobility & Recovery", 2, "30-45s", 15, 0f, "Hold quad, hamstring, calf, and cross-body shoulder stretches slowly.")
+            Exercise("ex_stretch_ls", "Mandatory Stretching (Quads, Hamstrings, Shoulders)", "Quads & Shoulders Mobility", 2, "30-45s", 15, 0f, "Hold quad, hamstring, calf, and cross-body shoulder stretches slowly.")
         )
 
         val chestTricepsExercises = listOf(
@@ -473,7 +473,7 @@ class AiCoachService {
             Exercise("ex_chest_fly", "Cable Chest Flys", "Chest", 3, "12-15", 45, 12f, "Squeeze inner chest smoothly without swinging."),
             Exercise("ex_tricep_push", "Cable Tricep Pushdown", "Triceps", 3, "10-12", 45, 20f, "Keep elbows pinned to your ribs throughout."),
             Exercise("ex_skull_crush", "EZ Bar Skullcrushers", "Triceps", 3, "10-12", 45, 18f, "Lower bar to forehead level with upper arms steady."),
-            Exercise("ex_stretch_ct", "Mandatory Stretching (Chest Doorway & Overhead Tricep)", "Mobility & Recovery", 2, "30-45s", 15, 0f, "Stretch pecs and triceps gently to prevent tightness.")
+            Exercise("ex_stretch_ct", "Mandatory Stretching (Chest Doorway & Overhead Tricep)", "Chest & Triceps Mobility", 2, "30-45s", 15, 0f, "Stretch pecs and triceps gently to prevent tightness.")
         )
 
         val backBicepsExercises = listOf(
@@ -483,7 +483,7 @@ class AiCoachService {
             Exercise("ex_face_pull", "Rope Face Pulls", "Rear Delts / Posture", 3, "15", 45, 15f, "Pull rope towards eye level and rotate hands outward."),
             Exercise("ex_bicep_curl", "Incline Dumbbell Bicep Curls", "Biceps", 3, "10-12", 45, 10f, "Full elbow extension at the bottom for maximum stretch."),
             Exercise("ex_hammer_curl", "Dumbbell Hammer Curls", "Biceps & Forearms", 3, "10-12", 45, 12f, "Keep palms neutral and control the descent."),
-            Exercise("ex_stretch_bb", "Mandatory Stretching (Lats Hang, Upper Back & Bicep)", "Mobility & Recovery", 2, "30-45s", 15, 0f, "Dead hang / child's pose for lats and wall stretch for biceps.")
+            Exercise("ex_stretch_bb", "Mandatory Stretching (Lats Hang, Upper Back & Bicep)", "Back & Biceps Mobility", 2, "30-45s", 15, 0f, "Dead hang / child's pose for lats and wall stretch for biceps.")
         )
 
         return listOf(

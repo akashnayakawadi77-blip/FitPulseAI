@@ -340,10 +340,23 @@ fun ExerciseCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Body-Part Muscle Image + Tap to Complete
-                val muscleImageRes = MuscleImageHelper.drawableForTarget(exercise.targetMuscle)
+                val muscleGroup = com.fitpulse.ai.data.model.MuscleGroup.fromTargetMuscle("${exercise.targetMuscle} ${exercise.name}")
+                val muscleImageRes = MuscleImageHelper.drawableForMuscle(muscleGroup)
+                val accentColor = when (muscleGroup) {
+                    com.fitpulse.ai.data.model.MuscleGroup.QUADS,
+                    com.fitpulse.ai.data.model.MuscleGroup.HAMSTRINGS,
+                    com.fitpulse.ai.data.model.MuscleGroup.GLUTES,
+                    com.fitpulse.ai.data.model.MuscleGroup.CALVES -> ElectricViolet
+                    com.fitpulse.ai.data.model.MuscleGroup.CHEST,
+                    com.fitpulse.ai.data.model.MuscleGroup.TRICEPS -> FireOrange
+                    com.fitpulse.ai.data.model.MuscleGroup.BACK,
+                    com.fitpulse.ai.data.model.MuscleGroup.BICEPS -> ElectricCyan
+                    com.fitpulse.ai.data.model.MuscleGroup.SHOULDERS -> EnergeticAmber
+                    com.fitpulse.ai.data.model.MuscleGroup.CORE -> NeonGreen
+                }
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(64.dp)
                         .clickable { onToggleComplete() }
                 ) {
                     Image(
@@ -352,18 +365,19 @@ fun ExerciseCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(GymDarkCard)
                             .border(
-                                width = if (exercise.isCompleted) 2.dp else 1.dp,
-                                color = if (exercise.isCompleted) NeonGreen else GymDarkBorder,
-                                shape = RoundedCornerShape(14.dp)
+                                width = if (exercise.isCompleted) 2.dp else 1.5.dp,
+                                color = if (exercise.isCompleted) NeonGreen else accentColor.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(16.dp)
                             )
                     )
                     if (exercise.isCompleted) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .size(20.dp)
+                                .size(22.dp)
                                 .background(NeonGreen, CircleShape)
                                 .border(1.5.dp, GymDarkBackground, CircleShape),
                             contentAlignment = Alignment.Center
@@ -372,7 +386,7 @@ fun ExerciseCard(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Done",
                                 tint = Color.Black,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -384,16 +398,26 @@ fun ExerciseCard(
                     Text(
                         text = exercise.name,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         color = if (exercise.isCompleted) Color.LightGray else Color.White
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Badge(containerColor = GymDarkCard, contentColor = ElectricCyan) {
-                            Text(exercise.targetMuscle, fontSize = 11.sp)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(accentColor.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(exercise.targetMuscle, color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        Badge(containerColor = GymDarkCard, contentColor = EnergeticAmber) {
-                            Text("${exercise.sets} sets × ${exercise.reps}", fontSize = 11.sp)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(EnergeticAmber.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("${exercise.sets} sets × ${exercise.reps}", color = EnergeticAmber, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

@@ -103,6 +103,12 @@ class FitnessRepository(private val context: Context? = null) {
         if (savedDays != null && savedNutrition != null && db.hasFlag("v300_plan_applied")) {
             _workoutDays.value = savedDays
             _nutritionPlan.value = savedNutrition
+            if (!db.hasFlag("v350_exercise_targets_applied")) {
+                val refreshedDays = coachService.generateSmartFallbackPlan(profile).first
+                _workoutDays.value = refreshedDays
+                db.saveWorkoutDays(refreshedDays)
+                db.setFlag("v350_exercise_targets_applied")
+            }
         } else {
             val updatedProfile = profile.copy(daysPerWeek = 6)
             _userProfile.value = updatedProfile
