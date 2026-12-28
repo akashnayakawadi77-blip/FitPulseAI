@@ -431,8 +431,9 @@ fun ProgressScreen(
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp
                                     )
+                                    val hrvText = if (hr.hrvMs > 0) " • HRV ${hr.hrvMs}ms" else ""
                                     Text(
-                                        text = "${hr.dateDisplay} • ${hr.stepsDuringSession} steps • ${hr.caloriesBurned} kcal",
+                                        text = "${hr.dateDisplay}$hrvText • ${hr.stepsDuringSession} steps",
                                         color = Color.Gray,
                                         fontSize = 11.sp
                                     )

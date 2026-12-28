@@ -495,7 +495,9 @@ class FitnessRepository(private val context: Context? = null) {
         bpm: Int,
         activityType: CardioActivityType,
         stepsDuringSession: Int = 0,
-        durationSeconds: Int = 0
+        durationSeconds: Int = 0,
+        hrvMs: Int = 0,
+        recoveryStatus: String = ""
     ) {
         val clampedBpm = bpm.coerceIn(40, 220)
         val zone = calculateHeartRateZone(clampedBpm)
@@ -511,13 +513,48 @@ class FitnessRepository(private val context: Context? = null) {
             caloriesBurned = calories,
             durationSeconds = durationSeconds.coerceAtLeast(0),
             timestamp = now,
-            dateDisplay = dateDisplay
+            dateDisplay = dateDisplay,
+            hrvMs = hrvMs.coerceAtLeast(0),
+            recoveryStatus = recoveryStatus
         )
         _heartRateLogs.update { listOf(entry) + it }
         db?.saveHeartRateLogs(_heartRateLogs.value)
         if (stepsDuringSession > 0) {
             addSteps(stepsDuringSession)
         }
+    }
+
+    fun calculateBmiReport(
+        weightKg: Float = _userProfile.value.weightKg,
+        heightCm: Float = _userProfile.value.heightCm
+    ): BmiReport {
+        val safeWeight = weightKg.coerceIn(25f, 250f)
+        val heightM = (heightCm.coerceIn(100f, 240f) / 100f)
+        val bmi = safeWeight / (heightM * heightM)
+        val indianCategory = when {
+            bmi < 18.5f -> "Underweight"
+            bmi < 23.0f -> "Normal (Healthy)"
+            bmi < 25.0f -> "Overweight (At Risk)"
+            else -> "Obese"
+        }
+        val idealMin = 18.5f * heightM * heightM
+        val idealMax = 22.9f * heightM * heightM
+        return BmiReport(
+            bmi = bmi,
+            indianCategory = indianCategory,
+            idealMinKg = idealMin,
+            idealMaxKg = idealMax
+        )
+    }
+
+    fun updateHeightAndWeight(weightKg: Float, heightCm: Float) {
+        val safeWeight = weightKg.coerceIn(25f, 250f)
+        val safeHeight = heightCm.coerceIn(100f, 240f)
+        val updated = _userProfile.value.copy(weightKg = safeWeight, heightCm = safeHeight)
+        _userProfile.value = updated
+        db?.saveUserProfile(updated)
+        logCurrentWeight(safeWeight)
+        recalculateMetrics()
     }
 
     fun deleteHeartRateLog(id: String) {

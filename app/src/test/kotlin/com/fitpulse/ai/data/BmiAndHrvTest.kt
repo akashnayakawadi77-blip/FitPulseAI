@@ -1,0 +1,31 @@
+package com.fitpulse.ai.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+
+class BmiAndHrvTest {
+
+    @Test
+    fun `calculateBmiReport uses Indian BMI cutoffs and ideal weight range`() {
+        val repo = FitnessRepository(context = null)
+        // 170 cm -> 1.7^2 = 2.89; 64 kg -> 22.14 (Normal)
+        val normal = repo.calculateBmiReport(weightKg = 64f, heightCm = 170f)
+        assertEquals("Normal (Healthy)", normal.indianCategory)
+
+        // 70 kg / 2.89 = 24.22 (Indian Overweight: 23.0 - 24.9)
+        val overweight = repo.calculateBmiReport(weightKg = 70f, heightCm = 170f)
+        assertEquals("Overweight (At Risk)", overweight.indianCategory)
+
+        // 78 kg / 2.89 = 26.99 (Indian Obese: >= 25.0)
+        val obese = repo.calculateBmiReport(weightKg = 78f, heightCm = 170f)
+        assertEquals("Obese", obese.indianCategory)
+    }
+
+    @Test
+    fun `computeRmssdMs calculates HRV and recovery readiness from beat intervals`() {
+        val rmssd = CameraPpgAnalyzer.computeRmssdMs(listOf(800L, 845L, 790L, 850L))
+        assertNotNull(rmssd)
+        assertEquals("Optimal Recovery (Low Stress)", CameraPpgAnalyzer.recoveryLabelForRmssd(rmssd!!))
+    }
+}

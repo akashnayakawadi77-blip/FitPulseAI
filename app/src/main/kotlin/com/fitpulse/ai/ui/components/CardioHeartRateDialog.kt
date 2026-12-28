@@ -61,6 +61,13 @@ fun CardioHeartRateDialog(
     val monitor = remember { HeartRateMonitor(context) }
     val ppgAnalyzer = remember { CameraPpgAnalyzer() }
     val dailyTargets by repository.dailyTargets.collectAsState()
+    val userProfile by repository.userProfile.collectAsState()
+
+    var weightKg by remember(userProfile.weightKg) { mutableStateOf(userProfile.weightKg) }
+    var heightCm by remember(userProfile.heightCm) { mutableStateOf(userProfile.heightCm) }
+    val bmiReport = remember(weightKg, heightCm) {
+        repository.calculateBmiReport(weightKg = weightKg, heightCm = heightCm)
+    }
 
     var selectedActivity by remember { mutableStateOf(CardioActivityType.RESTING) }
     var manualOverride by remember { mutableStateOf(false) }
@@ -69,11 +76,13 @@ fun CardioHeartRateDialog(
     val recentStepTimestamps = remember { mutableStateListOf<Long>() }
 
     var currentBpm by remember { mutableStateOf(78) }
+    var currentHrvMs by remember { mutableStateOf(0) }
+    var currentRecovery by remember { mutableStateOf("Tap Camera Pulse for HRV") }
     var manualBpmInput by remember { mutableStateOf("78") }
     var hrSourceLabel by remember {
         mutableStateOf(
             if (monitor.hasHardwareHeartRateSensor()) "Auto Hardware HR Sensor Active"
-            else "Auto Step Detection • Camera PPG / Manual HR"
+            else "Exact BMI + Camera PPG HRV & Pulse"
         )
     }
 
@@ -106,7 +115,6 @@ fun CardioHeartRateDialog(
         }
     }
 
-    // Automatically start hardware HR + live step detector as soon as dialog opens
     DisposableEffect(Unit) {
         if (monitor.hasHardwareHeartRateSensor()) {
             val hasBodySensor = ContextCompat.checkSelfPermission(
@@ -131,10 +139,9 @@ fun CardioHeartRateDialog(
             recentStepTimestamps.removeAll { now - it > 10_000L }
 
             if (!manualOverride) {
-                // Classify Resting / Walking / Jogging automatically from 10-second step cadence
                 val stepsIn10s = recentStepTimestamps.size
                 selectedActivity = when {
-                    stepsIn10s >= 22 -> CardioActivityType.JOGGING // >= ~132 steps/min
+                    stepsIn10s >= 22 -> CardioActivityType.JOGGING
                     stepsIn10s >= 4 -> CardioActivityType.WALKING
                     else -> CardioActivityType.RESTING
                 }
@@ -146,7 +153,6 @@ fun CardioHeartRateDialog(
         }
     }
 
-    // Automatic session timer + idle cadence decay (returns to Resting when user stops moving)
     LaunchedEffect(Unit) {
         while (true) {
             delay(1000L)
@@ -159,7 +165,6 @@ fun CardioHeartRateDialog(
         }
     }
 
-    // Camera PPG countdown timer
     LaunchedEffect(isScanningCamera) {
         if (isScanningCamera) {
             while (scanSecondsLeft > 0 && isScanningCamera) {
@@ -168,7 +173,7 @@ fun CardioHeartRateDialog(
             }
             if (isScanningCamera) {
                 isScanningCamera = false
-                hrSourceLabel = "Camera PPG Scan Complete"
+                hrSourceLabel = "Camera PPG Pulse & HRV Complete"
             }
         }
     }
@@ -193,6 +198,13 @@ fun CardioHeartRateDialog(
         else -> ElectricViolet
     }
 
+    val bmiColor = when {
+        bmiReport.bmi < 18.5f -> ElectricCyan
+        bmiReport.bmi < 23.0f -> NeonGreen
+        bmiReport.bmi < 25.0f -> EnergeticAmber
+        else -> FireOrange
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -207,7 +219,7 @@ fun CardioHeartRateDialog(
         ) {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Header
                 Row(
@@ -227,7 +239,7 @@ fun CardioHeartRateDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Auto Activity & Heart Rate",
+                                text = "BMI & Pulse Health Check",
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp
@@ -244,7 +256,107 @@ fun CardioHeartRateDialog(
                     }
                 }
 
-                // Auto-Detected Activity Mode Indicator (tap to override if desired)
+                // Section 1: Exact BMI & Indian Health Report
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, borderColor = bmiColor.copy(alpha = 0.35f)) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("EXACT BMI (INDIAN SCALE)", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = String.format("%.1f", bmiReport.bmi),
+                                    color = bmiColor,
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(bmiColor.copy(alpha = 0.16f))
+                                        .border(1.dp, bmiColor.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(bmiReport.indianCategory, color = bmiColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Healthy: ${String.format("%.1f", bmiReport.idealMinKg)}–${String.format("%.1f", bmiReport.idealMaxKg)} kg",
+                                    color = TextSecondary,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(GymDarkCard)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { weightKg = (weightKg - 0.5f).coerceAtLeast(30f) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Decrease weight", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Weight", color = TextSecondary, fontSize = 10.sp)
+                                    Text("${String.format("%.1f", weightKg)} kg", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                IconButton(
+                                    onClick = { weightKg = (weightKg + 0.5f).coerceAtMost(220f) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Increase weight", tint = NeonGreen, modifier = Modifier.size(16.dp))
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(GymDarkCard)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { heightCm = (heightCm - 1f).coerceAtLeast(110f) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Decrease height", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Height", color = TextSecondary, fontSize = 10.sp)
+                                    Text("${heightCm.toInt()} cm", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                IconButton(
+                                    onClick = { heightCm = (heightCm + 1f).coerceAtMost(230f) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Increase height", tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Auto-Detected Activity Mode Indicator
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -270,7 +382,7 @@ fun CardioHeartRateDialog(
                                     selectedActivity = activity
                                     manualOverride = true
                                 }
-                                .padding(vertical = 10.dp),
+                                .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -278,13 +390,13 @@ fun CardioHeartRateDialog(
                                     imageVector = icon,
                                     contentDescription = activity.displayName,
                                     tint = if (selected) NeonGreen else TextSecondary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = activity.displayName,
                                     color = if (selected) NeonGreen else TextSecondary,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
@@ -292,68 +404,36 @@ fun CardioHeartRateDialog(
                     }
                 }
 
-                // Automatic Today's Steps & Calories Card (No Start Button Needed)
+                // Today's Auto-Tracked Steps & Burn
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (manualOverride) "ACTIVITY: ${selectedActivity.displayName.uppercase()}"
-                                else "AUTO-DETECTED: ${selectedActivity.displayName.uppercase()}",
-                                color = NeonGreen,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "24/7 Sensor Active",
-                                color = ElectricCyan,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("TODAY'S STEPS", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("${dailyTargets.loggedSteps}", color = ElectricViolet, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("TODAY'S STEPS", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "${dailyTargets.loggedSteps}",
-                                    color = ElectricViolet,
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("DISTANCE", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "${String.format("%.2f", dailyTargets.stepDistanceKm)} km",
-                                    color = ElectricCyan,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("BURNED", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "${dailyTargets.stepCaloriesBurned} kcal",
-                                    color = EnergeticAmber,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("DISTANCE", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("${String.format("%.2f", dailyTargets.stepDistanceKm)} km", color = ElectricCyan, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("BURNED", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("${dailyTargets.stepCaloriesBurned} kcal", color = EnergeticAmber, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
 
-                // Heart Rate Measurement Card
+                // Finger-Pulse BPM, HRV & Recovery Card
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -363,30 +443,34 @@ fun CardioHeartRateDialog(
                                 Text(
                                     text = "$currentBpm",
                                     color = FireOrange,
-                                    fontSize = 36.sp,
+                                    fontSize = 34.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "BPM",
                                     color = TextSecondary,
-                                    fontSize = 14.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(bottom = 6.dp)
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(zoneColor.copy(alpha = 0.16f))
-                                    .border(1.dp, zoneColor.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(zoneColor.copy(alpha = 0.16f))
+                                        .border(1.dp, zoneColor.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("$zoneLabel Zone", color = zoneColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "$zoneLabel Zone",
-                                    color = zoneColor,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = if (currentHrvMs > 0) "HRV: $currentHrvMs ms • $currentRecovery" else currentRecovery,
+                                    color = ElectricCyan,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -395,7 +479,7 @@ fun CardioHeartRateDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(110.dp)
+                                    .height(105.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .border(1.dp, FireOrange.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
                             ) {
@@ -415,12 +499,14 @@ fun CardioHeartRateDialog(
                                                     .build()
                                                     .also { imgAnalysis ->
                                                         imgAnalysis.setAnalyzer(executor) { imageProxy ->
-                                                            val (detected, bpm) = ppgAnalyzer.processImage(imageProxy)
-                                                            fingerDetected = detected
-                                                            if (bpm != null) {
-                                                                currentBpm = bpm
-                                                                manualBpmInput = bpm.toString()
+                                                            val reading = ppgAnalyzer.processImage(imageProxy)
+                                                            fingerDetected = reading.fingerDetected
+                                                            reading.bpm?.let {
+                                                                currentBpm = it
+                                                                manualBpmInput = it.toString()
                                                             }
+                                                            reading.hrvMs?.let { currentHrvMs = it }
+                                                            reading.recoveryStatus?.let { currentRecovery = it }
                                                         }
                                                     }
                                                 provider.unbindAll()
@@ -444,7 +530,7 @@ fun CardioHeartRateDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = if (fingerDetected) "Measuring pulse... ${scanSecondsLeft}s"
+                                        text = if (fingerDetected) "Measuring Pulse & HRV... ${scanSecondsLeft}s"
                                         else "Cover rear camera & flash gently (${scanSecondsLeft}s)",
                                         color = Color.White,
                                         fontSize = 12.sp,
@@ -473,7 +559,7 @@ fun CardioHeartRateDialog(
                                             ppgAnalyzer.reset()
                                             scanSecondsLeft = 12
                                             isScanningCamera = true
-                                            hrSourceLabel = "Camera PPG Pulse Scan"
+                                            hrSourceLabel = "Camera PPG Pulse & HRV Scan"
                                         } else {
                                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                         }
@@ -490,7 +576,7 @@ fun CardioHeartRateDialog(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (isScanningCamera) "Stop Scan" else "Camera Pulse",
+                                    text = if (isScanningCamera) "Stop Scan" else "Camera Pulse + HRV",
                                     color = TextPrimary,
                                     fontSize = 12.sp
                                 )
@@ -516,16 +602,19 @@ fun CardioHeartRateDialog(
                     }
                 }
 
-                // Save Heart Rate Button
+                // Save Button
                 GradientPrimaryButton(
-                    text = "Save Heart Rate Log",
+                    text = "Save BMI & Pulse Health Log",
                     onClick = {
                         isScanningCamera = false
+                        repository.updateHeightAndWeight(weightKg, heightCm)
                         repository.logHeartRate(
                             bpm = currentBpm,
                             activityType = selectedActivity,
                             stepsDuringSession = sessionSteps,
-                            durationSeconds = elapsedSeconds
+                            durationSeconds = elapsedSeconds,
+                            hrvMs = currentHrvMs,
+                            recoveryStatus = if (currentHrvMs > 0) currentRecovery else ""
                         )
                         onDismiss()
                     },

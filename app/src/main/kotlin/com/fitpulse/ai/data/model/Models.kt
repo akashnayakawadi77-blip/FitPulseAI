@@ -207,7 +207,17 @@ data class HeartRateLogEntry(
     val caloriesBurned: Int = 0,
     val durationSeconds: Int = 0,
     val timestamp: Long = System.currentTimeMillis(),
-    val dateDisplay: String = ""
+    val dateDisplay: String = "",
+    val hrvMs: Int = 0,
+    val recoveryStatus: String = ""
+)
+
+@Serializable
+data class BmiReport(
+    val bmi: Float,
+    val indianCategory: String,
+    val idealMinKg: Float,
+    val idealMaxKg: Float
 )
 
 @Serializable

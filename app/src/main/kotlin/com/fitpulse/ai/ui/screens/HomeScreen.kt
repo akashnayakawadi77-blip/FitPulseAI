@@ -238,7 +238,7 @@ fun HomeScreen(
                 ) {
                     QuickActionTile(Icons.Default.FitnessCenter, "Train", NeonGreen, onStartWorkout, Modifier.weight(1f))
                     QuickActionTile(Icons.Default.Restaurant, "Fuel", EnergeticAmber, onOpenNutrition, Modifier.weight(1f))
-                    QuickActionTile(Icons.Default.Favorite, "Heart Rate", FireOrange, { showCardioDialog = true }, Modifier.weight(1f))
+                    QuickActionTile(Icons.Default.Favorite, "BMI & HR", FireOrange, { showCardioDialog = true }, Modifier.weight(1f))
                     QuickActionTile(Icons.Default.Person, "Profile", ElectricViolet, onOpenProfile, Modifier.weight(1f))
                 }
             }
@@ -446,16 +446,17 @@ fun HomeScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Walk / Jog & Heart Rate",
+                                    text = "BMI, Cardio & Pulse Check",
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp
                                 )
                                 Text(
                                     text = if (latestHr != null) {
-                                        "Last: ${latestHr.bpm} BPM (${latestHr.zoneLabel}) • ${latestHr.activityType.displayName}"
+                                        val hrvSuffix = if (latestHr.hrvMs > 0) " • HRV ${latestHr.hrvMs}ms" else ""
+                                        "Last: ${latestHr.bpm} BPM (${latestHr.zoneLabel})$hrvSuffix"
                                     } else {
-                                        "Tap to track Walk/Jog steps & measure BPM"
+                                        "Exact BMI, Indian Health Report & Finger-Pulse HRV"
                                     },
                                     color = TextSecondary,
                                     fontSize = 12.sp

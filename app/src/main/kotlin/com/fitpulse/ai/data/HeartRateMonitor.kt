@@ -7,11 +7,19 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.camera.core.ImageProxy
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+data class PpgReading(
+    val fingerDetected: Boolean,
+    val bpm: Int? = null,
+    val hrvMs: Int? = null,
+    val recoveryStatus: String? = null
+)
 
 /**
  * Provides hardware heart-rate sensor streaming (when supported), live step detection
  * during walk/jog cardio sessions, and a CameraX PPG (photoplethysmography) pulse
- * peak detector for phones without a dedicated heart-rate sensor.
+ * peak + HRV (RMSSD) detector for phones without a dedicated heart-rate sensor.
  */
 class HeartRateMonitor(context: Context) {
 
@@ -76,30 +84,30 @@ class HeartRateMonitor(context: Context) {
 }
 
 /**
- * Lightweight CameraX PPG signal processor.
- * When the user places a fingertip gently over the rear camera with the torch on,
- * each heartbeat causes a subtle pulsatile dip/rise in red-channel / Cr chroma intensity.
+ * CameraX PPG signal processor.
+ * Extracts beat-to-beat pulse intervals to compute BPM, HRV (RMSSD in ms),
+ * and Recovery / Stress Readiness.
  */
 class CameraPpgAnalyzer {
     private data class Sample(val timeMs: Long, val value: Double)
 
     private val samples = mutableListOf<Sample>()
     private var lastBpm: Int? = null
+    private var lastHrvMs: Int? = null
+    private var lastRecovery: String? = null
 
     fun reset() {
         samples.clear()
         lastBpm = null
+        lastHrvMs = null
+        lastRecovery = null
     }
 
-    /**
-     * Extracts mean Cr (red-difference chroma, plane[2]) and Y (luma, plane[0]) from a YUV_420_888 frame.
-     * Returns a pair of (fingerDetected, estimatedBpmOrNull).
-     */
-    fun processImage(image: ImageProxy): Pair<Boolean, Int?> {
+    fun processImage(image: ImageProxy): PpgReading {
         val planes = image.planes
         if (planes.size < 3) {
             image.close()
-            return false to lastBpm
+            return PpgReading(false, lastBpm, lastHrvMs, lastRecovery)
         }
 
         val yBuffer = planes[0].buffer
@@ -132,36 +140,41 @@ class CameraPpgAnalyzer {
         val avgY = if (yCount > 0) ySum.toDouble() / yCount else 0.0
         val avgCr = if (vCount > 0) vSum.toDouble() / vCount else 0.0
 
-        // Finger over lit camera creates high red chroma (> 138) and moderate/warm luma
         val fingerDetected = avgCr > 138.0 && avgY in 25.0..235.0
         if (!fingerDetected) {
-            return false to lastBpm
+            return PpgReading(false, lastBpm, lastHrvMs, lastRecovery)
         }
 
         val now = System.currentTimeMillis()
-        // Combine Cr and inverted Y for pulsatile blood-volume signal
         val signal = avgCr * 2.0 - avgY * 0.25
         samples.add(Sample(now, signal))
 
-        // Keep trailing 10 seconds of samples
         val cutoff = now - 10_000L
         while (samples.isNotEmpty() && samples.first().timeMs < cutoff) {
             samples.removeAt(0)
         }
 
-        val bpm = computeBpmFromSamples()
-        if (bpm != null) {
-            lastBpm = bpm
+        val intervals = extractBeatIntervals()
+        if (intervals.isNotEmpty()) {
+            val medianIntervalMs = intervals.sorted()[intervals.size / 2]
+            val bpm = (60_000.0 / medianIntervalMs).roundToInt()
+            if (bpm in 45..200) {
+                lastBpm = bpm
+            }
+            val rmssd = computeRmssdMs(intervals)
+            if (rmssd != null) {
+                lastHrvMs = rmssd
+                lastRecovery = recoveryLabelForRmssd(rmssd)
+            }
         }
-        return true to (bpm ?: lastBpm)
+        return PpgReading(true, lastBpm, lastHrvMs, lastRecovery)
     }
 
-    private fun computeBpmFromSamples(): Int? {
-        if (samples.size < 35) return null
+    private fun extractBeatIntervals(): List<Long> {
+        if (samples.size < 35) return emptyList()
         val spanMs = samples.last().timeMs - samples.first().timeMs
-        if (spanMs < 3_500L) return null
+        if (spanMs < 3_500L) return emptyList()
 
-        // Moving average detrending (window ~ 15 samples)
         val smoothed = DoubleArray(samples.size)
         val halfWin = 7
         for (i in samples.indices) {
@@ -174,7 +187,6 @@ class CameraPpgAnalyzer {
             smoothed[i] = samples[i].value - (sum / count)
         }
 
-        // Peak detection with refractory period >= 320 ms (max ~187 BPM)
         val peakTimes = mutableListOf<Long>()
         var lastPeakTime = 0L
         for (i in 2 until smoothed.lastIndex - 1) {
@@ -188,7 +200,7 @@ class CameraPpgAnalyzer {
             }
         }
 
-        if (peakTimes.size < 3) return null
+        if (peakTimes.size < 3) return emptyList()
         val intervals = mutableListOf<Long>()
         for (i in 1 until peakTimes.size) {
             val dt = peakTimes[i] - peakTimes[i - 1]
@@ -196,9 +208,27 @@ class CameraPpgAnalyzer {
                 intervals.add(dt)
             }
         }
-        if (intervals.isEmpty()) return null
-        val avgIntervalMs = intervals.sorted()[intervals.size / 2] // median interval for robustness
-        val bpm = (60_000.0 / avgIntervalMs).roundToInt()
-        return if (bpm in 45..200) bpm else null
+        return intervals
+    }
+
+    companion object {
+        fun computeRmssdMs(intervalsMs: List<Long>): Int? {
+            if (intervalsMs.size < 2) return null
+            var sumSq = 0.0
+            var count = 0
+            for (i in 1 until intervalsMs.size) {
+                val diff = (intervalsMs[i] - intervalsMs[i - 1]).toDouble()
+                sumSq += diff * diff
+                count++
+            }
+            if (count == 0) return null
+            return sqrt(sumSq / count).roundToInt().coerceIn(5, 200)
+        }
+
+        fun recoveryLabelForRmssd(rmssdMs: Int): String = when {
+            rmssdMs >= 50 -> "Optimal Recovery (Low Stress)"
+            rmssdMs >= 25 -> "Balanced Readiness"
+            else -> "Elevated Stress / Fatigue"
+        }
     }
 }
